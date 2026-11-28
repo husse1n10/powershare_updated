@@ -9,6 +9,7 @@ import Register from '../components/Auth/Register';
 import Login from '../components/Auth/Login';
 import PendingApplication from '../components/Subscriber/PendingApplication';
 import OwnerGenerators from '../components/Owner/OwnerGenerators';
+import OwnerSubscribers from '../components/Owner/OwnerSubscribers';
 import SupportPage from '../components/Shared/SupportPage';
 import AdminAudit from '../components/Admin/AdminAudit';
 import { AdminUsers } from '../components/Admin/AdminPages';
@@ -69,10 +70,22 @@ test('FR-002 signup sends account details only, then offers sign-in', async () =
   expect(phone.checkValidity()).toBe(true);
   await change(phone, '71123456');
   expect(phone.value).toBe('71123456');
-  expect(document.querySelector('form').checkValidity()).toBe(true);
-  await submit(document.querySelector('form'));
+  const form = document.querySelector('form');
+  const confirmation = document.querySelector('#register-confirm-password');
+  expect(confirmation.type).toBe('password');
+  expect(form.checkValidity()).toBe(false);
+  await change(confirmation, 'Different123!');
+  await submit(form);
+  expect(api.post).not.toHaveBeenCalled();
+  expect(document.querySelector('#register-password-mismatch').textContent).toBe('Passwords do not match.');
+  expect(document.activeElement).toBe(confirmation);
+  await change(confirmation, 'Abc123!x');
+  expect(document.querySelector('#register-password-mismatch')).toBeNull();
+  expect(form.checkValidity()).toBe(true);
+  await submit(form);
   expect(api.post).toHaveBeenCalledWith('/auth/register', expect.objectContaining({ username: 'qanewuser', password: 'Abc123!x', phone: '+96171123456' }));
   expect(api.post.mock.calls[0][1]).not.toHaveProperty('generator_id');
+  expect(api.post.mock.calls[0][1]).not.toHaveProperty('confirm_password');
   expect(document.body.textContent).toContain('Account created. Sign in');
 });
 
@@ -125,6 +138,43 @@ test('FR-007 generator creation does not request a meter number', async () => {
   await click([...document.querySelectorAll('button')].find(b => /Add Generator/.test(b.textContent)));
   const form = document.querySelector('#genForm'); expect(form).not.toBeNull();
   expect(form.textContent).not.toMatch(/meter|عداد/i);
+});
+
+test('an owner can manually add a subscriber using a plan from their dropdown', async () => {
+  api.get.mockImplementation(async url => ({ data: url === '/owner/plans' ? [
+    { id: 21, generator_name: 'North Generator', name: 'Basic', ampere: 5, monthly_cost_lbp: 250000 },
+    { id: 33, generator_name: 'South Generator', name: 'Basic', ampere: 5, monthly_cost_lbp: 250000 },
+  ] : [] }));
+  await render(<OwnerSubscribers />);
+  await click([...document.querySelectorAll('button')].find(button => button.textContent.includes('Create Subscriber')));
+  const form = document.querySelector('#subForm');
+  const plans = form.querySelector('select[name="plan_id"]');
+  const save = document.querySelector('button[form="subForm"]');
+  expect(api.get).toHaveBeenCalledWith('/owner/plans');
+  expect([...plans.options].map(option => option.value)).toEqual(['', '21', '33']);
+  expect(plans.options[2].textContent).toContain('South Generator - Basic');
+  expect(save.disabled).toBe(true);
+  await submit(form);
+  expect(api.post).not.toHaveBeenCalled();
+
+  const [name, address] = form.querySelectorAll('input[required]');
+  await change(name, 'QA Manual Subscriber');
+  await change(address, 'QA installation address');
+  await change(plans, '33');
+  expect(save.disabled).toBe(false);
+  await submit(form);
+  expect(api.post).toHaveBeenCalledWith('/owner/subscribers/create', expect.objectContaining({
+    full_name: 'QA Manual Subscriber', location_address: 'QA installation address', plan_id: '33', initial_kwh_consumed: 0,
+  }));
+});
+
+test('manual subscriber creation is unavailable when the owner has no plans', async () => {
+  await render(<OwnerSubscribers />);
+  await click([...document.querySelectorAll('button')].find(button => button.textContent.includes('Create Subscriber')));
+  const plans = document.querySelector('#subscriber-plan');
+  expect(plans.disabled).toBe(true);
+  expect(plans.options[0].textContent).toBe('No plans found');
+  expect(document.querySelector('button[form="subForm"]').disabled).toBe(true);
 });
 
 test('FR-040 support tickets expose a focusable control and a named reply button', async () => {

@@ -9,16 +9,29 @@ export default function Register() {
   const nav = useNavigate();
   const { t } = useLang();
   const timer = useRef(null);
-  const [form, setForm] = useState({ full_name: '', username: '', email: '', phone: '', password: '', preferred_language: 'en' });
+  const confirmationField = useRef(null);
+  const [form, setForm] = useState({ full_name: '', username: '', email: '', phone: '', password: '', confirm_password: '', preferred_language: 'en' });
+  const [passwordMismatch, setPasswordMismatch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [msg, setMsg] = useState(null);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const update = e => setForm({ ...form, [e.target.name]: e.target.value });
+  const update = e => {
+    const { name, value } = e.target;
+    setForm(f => ({ ...f, [name]: value }));
+    if (name === 'password' || name === 'confirm_password') setPasswordMismatch(false);
+  };
   const submit = async e => {
-    e.preventDefault(); setBusy(true); setMsg(null);
+    e.preventDefault(); setMsg(null);
+    const { confirm_password, ...account } = form;
+    if (account.password !== confirm_password) {
+      setPasswordMismatch(true);
+      confirmationField.current?.focus();
+      return;
+    }
+    setBusy(true);
     try {
-      await api.post('/auth/register', form);
+      await api.post('/auth/register', account);
       setSubmitted(true); setMsg({ type: 'success', text: t.registrationSubmitted });
       timer.current = setTimeout(() => nav('/login'), 1500);
     } catch (err) { setMsg({ type: 'danger', text: err.response?.data?.error || t.failed }); }
@@ -35,6 +48,14 @@ export default function Register() {
         <div className="col-sm-6"><PhoneField id="register-phone" required value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} /></div>
         <div className="col-sm-6"><label htmlFor="register-email" className="form-label">{t.email} ({t.optional || 'optional'})</label><input id="register-email" name="email" type="email" maxLength={150} className="form-control" autoComplete="email" value={form.email} onChange={update} /></div>
         <div className="col-sm-6"><label htmlFor="register-password" className="form-label">{t.password}</label><input id="register-password" name="password" type="password" className="form-control" required minLength={8} maxLength={72} pattern={PASSWORD_PATTERN} title={t.strongPasswordHelp} aria-describedby="register-password-help" autoComplete="new-password" value={form.password} onChange={update} /><small id="register-password-help" className="text-muted">{t.strongPasswordHelp}</small></div>
+        <div className="col-sm-6">
+          <label htmlFor="register-confirm-password" className="form-label">{t.confirmPassword}</label>
+          <input id="register-confirm-password" name="confirm_password" type="password" ref={confirmationField}
+            className={`form-control${passwordMismatch ? ' is-invalid' : ''}`} required maxLength={72}
+            aria-invalid={passwordMismatch} aria-describedby={passwordMismatch ? 'register-password-mismatch' : undefined}
+            autoComplete="new-password" value={form.confirm_password} onChange={update} />
+          {passwordMismatch && <div id="register-password-mismatch" role="alert" className="invalid-feedback">{t.passwordsDoNotMatch}</div>}
+        </div>
         <div className="col-sm-6"><label htmlFor="register-language" className="form-label">{t.language}</label><select id="register-language" name="preferred_language" className="form-select" value={form.preferred_language} onChange={update}><option value="en">English</option><option value="ar">العربية</option></select></div>
       </div>
       <button type="submit" className="btn btn-primary w-100 mt-4" disabled={busy || submitted}>{busy ? t.saving : t.createAccount}</button>

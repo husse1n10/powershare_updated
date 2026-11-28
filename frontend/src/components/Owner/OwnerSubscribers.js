@@ -19,6 +19,7 @@ export default function OwnerSubscribers() {
   const confirm = useConfirmDialog();
   const [subscribers, setSubscribers] = useState([]);
   const [plans, setPlans] = useState([]);
+  const [planStatus, setPlanStatus] = useState('loading');
   const [mainMeters, setMainMeters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -40,20 +41,11 @@ export default function OwnerSubscribers() {
     full_name:'', phone:'', location_address:'', meter_number:'', main_meter_id:'', plan_id:'',
     fixed_amount_enabled:false, fixed_amount_usd:'',
   });
-  const [planPickerValue, setPlanPickerValue] = useState('');
   const [mainMeterPickerValue, setMainMeterPickerValue] = useState('');
   const [editMainMeterPickerValue, setEditMainMeterPickerValue] = useState('');
   const [accountSubscriber, setAccountSubscriber] = useState(null);
   const [accountForm, setAccountForm] = useState({ username:'', password:'' });
   const accountBusy = accountDialog.busy;
-
-  const planOptions = useMemo(
-    () => (plans || []).map((p) => ({
-      id: String(p.id),
-      label: `${p.generator_name} - ${p.name} (${p.ampere}A) | ${Number(p.monthly_cost_lbp || 0).toLocaleString()} LBP/mo`,
-    })),
-    [plans]
-  );
 
   const mainMeterOptions = useMemo(
     () => (mainMeters || []).map((m) => ({
@@ -61,18 +53,6 @@ export default function OwnerSubscribers() {
       label: String(m.meter_number || ''),
     })),
     [mainMeters]
-  );
-
-  const findPlanOption = useCallback(
-    (value) => {
-      const normalized = normalizeOptionValue(value);
-      if (!normalized) return null;
-      return planOptions.find((option) => (
-        normalizeOptionValue(option.id) === normalized
-        || normalizeOptionValue(option.label) === normalized
-      )) || null;
-    },
-    [planOptions]
   );
 
   const findMainMeterOption = useCallback(
@@ -89,16 +69,26 @@ export default function OwnerSubscribers() {
 
   const load = useCallback(async () => {
     try {
-      const [subsRes, plansRes, metersRes] = await Promise.all([
+      const [subsRes, metersRes] = await Promise.all([
         api.get('/owner/subscribers', { params: search ? { search } : {} }),
-        api.get('/owner/plans'),
         api.get('/owner/main-meters'),
       ]);
       setSubscribers(subsRes.data);
-      setPlans(plansRes.data);
       setMainMeters(metersRes.data || []);
     } catch (_) {} finally { setLoading(false); }
   }, [search]);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/owner/plans').then(({ data }) => {
+      if (!active) return;
+      setPlans(data);
+      setPlanStatus('ready');
+    }).catch(() => {
+      if (active) setPlanStatus('error');
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     setPage(1);
@@ -111,11 +101,7 @@ export default function OwnerSubscribers() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    const selectedPlan = findPlanOption(planPickerValue || form.plan_id);
-    if (!selectedPlan) {
-      createDialog.setNotice({ type:'danger', text:'Please select a valid plan from the list.' });
-      return;
-    }
+    if (!plans.some(plan => String(plan.id) === form.plan_id)) return;
 
     const mainMeterRaw = String(mainMeterPickerValue || '').trim();
     const selectedMainMeter = findMainMeterOption(mainMeterRaw || form.main_meter_id);
@@ -127,7 +113,7 @@ export default function OwnerSubscribers() {
     await createDialog.submit(async () => {
       await api.post('/owner/subscribers/create', {
         ...form,
-        plan_id: selectedPlan.id,
+        initial_kwh_consumed: form.initial_kwh_consumed || 0,
         main_meter_id: selectedMainMeter ? selectedMainMeter.id : null,
         fixed_amount_enabled: !!form.fixed_amount_enabled,
         fixed_amount_usd: form.fixed_amount_enabled ? form.fixed_amount_usd : 0,
@@ -241,7 +227,6 @@ export default function OwnerSubscribers() {
       full_name:'', phone:'', location_address:'', plan_id:'', meter_number:'', main_meter_id:'', initial_kwh_consumed:'',
       fixed_amount_enabled:false, fixed_amount_usd:'',
     });
-    setPlanPickerValue('');
     setMainMeterPickerValue('');
   };
 
@@ -404,32 +389,24 @@ export default function OwnerSubscribers() {
                 <input className="form-control" value={form.location_address} onChange={e=>setForm(f=>({...f,location_address:e.target.value}))} required />
               </div>
               <div className="col-12 col-sm-6">
-                <label className="form-label">{t.assignPlan} *</label>
-                <input
-                  className="form-control"
-                  list="subscriber-plan-options"
-                  value={planPickerValue}
-                  onChange={(e) => {
-                    const nextValue = e.target.value;
-                    setPlanPickerValue(nextValue);
-                    const matched = findPlanOption(nextValue);
-                    setForm((f) => ({ ...f, plan_id: matched ? matched.id : '' }));
-                  }}
-                  onBlur={() => {
-                    const matched = findPlanOption(planPickerValue);
-                    if (matched) {
-                      setPlanPickerValue(matched.label);
-                      setForm((f) => ({ ...f, plan_id: matched.id }));
-                    }
-                  }}
-                  placeholder={t.selectPlan}
+                <label htmlFor="subscriber-plan" className="form-label">{t.assignPlan} *</label>
+                <select
+                  id="subscriber-plan"
+                  name="plan_id"
+                  className="form-select"
+                  value={form.plan_id}
+                  onChange={e => setForm(f => ({ ...f, plan_id: e.target.value }))}
+                  disabled={!plans.length}
                   required
-                />
-                <datalist id="subscriber-plan-options">
-                  {planOptions.map((option) => (
-                    <option key={option.id} value={option.label} />
+                >
+                  <option value="" disabled>{planStatus === 'loading' ? t.loading : plans.length ? t.selectPlan : t.noPlansFound}</option>
+                  {plans.map(plan => (
+                    <option key={plan.id} value={plan.id}>
+                      {`${plan.generator_name} - ${plan.name} (${plan.ampere}A) | ${Number(plan.monthly_cost_lbp || 0).toLocaleString()} LBP/mo`}
+                    </option>
                   ))}
-                </datalist>
+                </select>
+                {planStatus === 'error' && <div role="alert" className="text-danger">{t.loadApplicationPlansFailed}</div>}
               </div>
               <div className="col-12 col-sm-6">
                 <label className="form-label">{t.mainElecMeter}</label>
@@ -511,7 +488,7 @@ export default function OwnerSubscribers() {
         </Modal.Body>
         <Modal.Footer>
           <button className="btn btn-secondary" onClick={closeCreate} disabled={createDialog.busy}>{t.cancel}</button>
-          <button type="submit" form="subForm" className="btn btn-primary" disabled={createDialog.busy}>{t.createAndAssign}</button>
+          <button type="submit" form="subForm" className="btn btn-primary" disabled={createDialog.busy || !form.plan_id}>{t.createAndAssign}</button>
         </Modal.Footer>
       </Modal>
 
