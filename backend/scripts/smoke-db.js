@@ -8,7 +8,7 @@ const REQUIRED_TABLES = [
   'owner_main_meters','plans','plan_monthly_pricing','subscriptions','meter_readings',
   'bills','payments','stripe_checkouts','collector_ledger','collector_settlements','outage_schedules',
   'notifications','support_tickets','support_ticket_responses','audit_logs','refresh_tokens',
-  'platform_settings','platform_fee_collections','collector_generator_assignments','collector_subscriber_assignments'
+  'platform_settings','platform_fee_collections','platform_fee_received_subscribers','collector_generator_assignments','collector_subscriber_assignments'
 ];
 
 async function main(){

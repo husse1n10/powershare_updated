@@ -427,6 +427,8 @@ CREATE TABLE IF NOT EXISTS platform_fee_collections (
   fee_per_subscriber_usd DECIMAL(10,4) NOT NULL DEFAULT 0.10,
   subscriber_count INT NOT NULL DEFAULT 0,
   expected_amount_usd DECIMAL(12,4) NOT NULL DEFAULT 0,
+  received_subscriber_count INT NOT NULL DEFAULT 0,
+  received_amount_usd DECIMAL(12,4) NOT NULL DEFAULT 0,
   status ENUM('pending','received') NOT NULL DEFAULT 'pending',
   received_at DATETIME NULL,
   confirmed_by INT NULL,
@@ -438,6 +440,13 @@ CREATE TABLE IF NOT EXISTS platform_fee_collections (
   UNIQUE KEY uq_platform_fee_owner_period (owner_id, month, year),
   INDEX idx_platform_fee_period (year, month),
   INDEX idx_platform_fee_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS platform_fee_received_subscribers (
+  collection_id BIGINT NOT NULL,
+  subscriber_id INT NOT NULL,
+  PRIMARY KEY (collection_id, subscriber_id),
+  FOREIGN KEY (collection_id) REFERENCES platform_fee_collections(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS audit_logs (

@@ -2,39 +2,80 @@
 const {query,queryOne,transaction}=require('../database/connection');
 
 async function getSettingValue(key){const row=await queryOne('SELECT setting_value FROM platform_settings WHERE setting_key=?',[key]);return row?.setting_value??null;}
-async function activeSubscriberCounts(start,end){return query(`SELECT go.id owner_id,COUNT(DISTINCT CASE WHEN s.start_date<=? AND (s.end_date IS NULL OR s.end_date>=?) THEN s.subscriber_id END) subscriber_count
-  FROM generator_owners go LEFT JOIN subscriptions s ON s.owner_id=go.id GROUP BY go.id`,[end,start]);}
-async function upsertPlatformFeeCollections(month,year,rows){
+const dueFields=`pfc.subscriber_count - pfc.received_subscriber_count AS pending_subscriber_count,
+  pfc.expected_amount_usd - pfc.received_amount_usd AS pending_amount_usd`;
+
+async function syncPlatformFeeCollections({month,year,start,end},fee){
   await transaction(async conn=>{
-    for(const row of rows){
-      await conn.execute(`INSERT INTO platform_fee_collections(owner_id,month,year,fee_per_subscriber_usd,subscriber_count,expected_amount_usd,status)
-        VALUES (?,?,?,?,?,?,'pending') ON DUPLICATE KEY UPDATE
-        fee_per_subscriber_usd=IF(status='pending',VALUES(fee_per_subscriber_usd),fee_per_subscriber_usd),
-        subscriber_count=IF(status='pending',VALUES(subscriber_count),subscriber_count),
-        expected_amount_usd=IF(status='pending',VALUES(expected_amount_usd),expected_amount_usd)`,
-        [row.owner_id,month,year,row.fee_per_subscriber_usd,row.subscriber_count,row.expected_amount_usd]);
-    }
+    // Keep the month's rate once a receipt has been recorded. The upsert also
+    // locks each collection row while its pending subscriber count is updated.
+    await conn.execute(`INSERT INTO platform_fee_collections(owner_id,month,year,fee_per_subscriber_usd)
+      SELECT id,?,?,? FROM generator_owners ORDER BY id
+      ON DUPLICATE KEY UPDATE fee_per_subscriber_usd=IF(received_at IS NULL AND received_subscriber_count=0
+        AND received_amount_usd=0 AND status='pending',VALUES(fee_per_subscriber_usd),fee_per_subscriber_usd)`,
+      [month,year,fee]);
+    await conn.execute(`UPDATE platform_fee_collections pfc
+      LEFT JOIN (
+        SELECT collection.id,COUNT(DISTINCT s.subscriber_id) pending_count
+        FROM platform_fee_collections collection
+        JOIN subscriptions s ON s.owner_id=collection.owner_id AND s.start_date<=? AND (s.end_date IS NULL OR s.end_date>=?)
+        LEFT JOIN platform_fee_received_subscribers paid ON paid.collection_id=collection.id AND paid.subscriber_id=s.subscriber_id
+        WHERE collection.month=? AND collection.year=? AND paid.subscriber_id IS NULL
+        GROUP BY collection.id
+      ) due ON due.id=pfc.id
+      SET pfc.subscriber_count=pfc.received_subscriber_count+COALESCE(due.pending_count,0),
+          pfc.expected_amount_usd=pfc.received_amount_usd+COALESCE(due.pending_count,0)*pfc.fee_per_subscriber_usd,
+          pfc.status=IF(COALESCE(due.pending_count,0)=0 AND (pfc.received_at IS NOT NULL
+            OR pfc.received_subscriber_count>0 OR pfc.received_amount_usd>0 OR pfc.status='received'),'received','pending')
+      WHERE pfc.month=? AND pfc.year=?`,[end,start,month,year,month,year]);
   });
 }
 async function platformFeeSnapshot(month,year){
   const [rows,totals]=await Promise.all([
-    query(`SELECT pfc.*,go.business_name,u.full_name owner_name,u.phone owner_phone,cu.full_name confirmed_by_name
+    query(`SELECT pfc.*,${dueFields},go.business_name,u.full_name owner_name,u.phone owner_phone,cu.full_name confirmed_by_name
       FROM platform_fee_collections pfc JOIN generator_owners go ON go.id=pfc.owner_id JOIN users u ON u.id=go.user_id
       LEFT JOIN users cu ON cu.id=pfc.confirmed_by WHERE pfc.month=? AND pfc.year=?
       ORDER BY pfc.expected_amount_usd DESC,u.full_name`,[month,year]),
     queryOne(`SELECT COALESCE(SUM(expected_amount_usd),0) total_amount_usd,
-      COALESCE(SUM(CASE WHEN status='received' THEN expected_amount_usd ELSE 0 END),0) collected_amount_usd,
-      COALESCE(SUM(CASE WHEN status='pending' THEN expected_amount_usd ELSE 0 END),0) pending_amount_usd
+      COALESCE(SUM(received_amount_usd),0) collected_amount_usd,
+      COALESCE(SUM(expected_amount_usd-received_amount_usd),0) pending_amount_usd
       FROM platform_fee_collections WHERE month=? AND year=?`,[month,year])
   ]);
   return {rows,totals:{total_amount_usd:Number(totals?.total_amount_usd||0),collected_amount_usd:Number(totals?.collected_amount_usd||0),pending_amount_usd:Number(totals?.pending_amount_usd||0)}};
 }
-async function confirmPlatformFee(id,userId,notes=null){
-  const current=await queryOne('SELECT * FROM platform_fee_collections WHERE id=?',[id]);
-  if(!current)return null;
-  if(current.status==='received')return {alreadyReceived:true,collection:current};
-  await query(`UPDATE platform_fee_collections SET status='received',received_at=NOW(),confirmed_by=?,notes=? WHERE id=? AND status='pending'`,[userId,notes||null,id]);
-  return {alreadyReceived:false,collection:await queryOne(`SELECT pfc.*,cu.full_name confirmed_by_name FROM platform_fee_collections pfc LEFT JOIN users cu ON cu.id=pfc.confirmed_by WHERE pfc.id=?`,[id])};
+async function confirmPlatformFee(id,userId,confirmation){
+  return transaction(async conn=>{
+    const [[current]]=await conn.execute(`SELECT owner_id,received_subscriber_count,
+      STR_TO_DATE(CONCAT(year,'-',LPAD(month,2,'0'),'-01'),'%Y-%m-%d') AS period_start,
+      LAST_DAY(STR_TO_DATE(CONCAT(year,'-',LPAD(month,2,'0'),'-01'),'%Y-%m-%d')) AS period_end
+      FROM platform_fee_collections WHERE id=? FOR UPDATE`,[id]);
+    if(!current)return null;
+    if(current.received_subscriber_count!==confirmation.received_subscriber_count)return {stale:true};
+
+    const [pending]=await conn.execute(`SELECT DISTINCT s.subscriber_id FROM subscriptions s
+      LEFT JOIN platform_fee_received_subscribers paid ON paid.collection_id=? AND paid.subscriber_id=s.subscriber_id
+      WHERE s.owner_id=? AND s.start_date<=? AND (s.end_date IS NULL OR s.end_date>=?) AND paid.subscriber_id IS NULL`,
+      [id,current.owner_id,current.period_end,current.period_start]);
+    if(!pending.length||pending.length!==confirmation.pending_subscriber_count)return {stale:true};
+
+    const count=current.received_subscriber_count+pending.length;
+    const amount=confirmation.pending_amount_usd;
+    const [updated]=await conn.execute(`UPDATE platform_fee_collections
+      SET subscriber_count=?,expected_amount_usd=received_amount_usd+CAST(? AS DECIMAL(12,4)),
+          received_subscriber_count=?,received_amount_usd=received_amount_usd+CAST(? AS DECIMAL(12,4)),
+          status='received',received_at=NOW(),confirmed_by=?,notes=?
+      WHERE id=? AND fee_per_subscriber_usd*?=CAST(? AS DECIMAL(12,4))`,
+      [count,amount,count,amount,userId,confirmation.notes||null,id,pending.length,amount]);
+    if(updated.affectedRows!==1)return {stale:true};
+
+    for(let offset=0;offset<pending.length;offset+=500){
+      await conn.query('INSERT INTO platform_fee_received_subscribers(collection_id,subscriber_id) VALUES ?',
+        [pending.slice(offset,offset+500).map(row=>[id,row.subscriber_id])]);
+    }
+    const [[collection]]=await conn.execute(`SELECT pfc.*,${dueFields},cu.full_name confirmed_by_name
+      FROM platform_fee_collections pfc LEFT JOIN users cu ON cu.id=pfc.confirmed_by WHERE pfc.id=?`,[id]);
+    return {collection};
+  });
 }
 async function dashboardBase(month,year){
   const [totals,billing,recent]=await Promise.all([
@@ -63,14 +104,14 @@ async function reportSummary(month,year){
       FROM payments WHERE status='completed' AND MONTH(paid_at)=? AND YEAR(paid_at)=?
       GROUP BY payment_method ORDER BY payments_count DESC,payment_method`,[month,year]),
     query(`SELECT pfc.owner_id,COALESCE(go.business_name,u.full_name) owner_name,
-      pfc.subscriber_count,pfc.fee_per_subscriber_usd,pfc.expected_amount_usd,pfc.status
+      pfc.subscriber_count,pfc.fee_per_subscriber_usd,pfc.expected_amount_usd,pfc.status,pfc.received_amount_usd,${dueFields}
       FROM platform_fee_collections pfc JOIN generator_owners go ON go.id=pfc.owner_id JOIN users u ON u.id=go.user_id
       WHERE pfc.month=? AND pfc.year=? ORDER BY owner_name,pfc.owner_id`,[month,year]),
     queryOne(`SELECT COUNT(*) owners_billed,COALESCE(SUM(expected_amount_usd),0) expected_usd,
-      COALESCE(SUM(CASE WHEN status='received' THEN expected_amount_usd ELSE 0 END),0) received_usd,
-      COALESCE(SUM(CASE WHEN status='pending' THEN expected_amount_usd ELSE 0 END),0) pending_usd
+      COALESCE(SUM(received_amount_usd),0) received_usd,
+      COALESCE(SUM(expected_amount_usd-received_amount_usd),0) pending_usd
       FROM platform_fee_collections WHERE month=? AND year=?`,[month,year])
   ]);
   return {period:{month,year},platform,billing,payment_methods:paymentMethods,platform_fee_collections:collections,platform_fees:platformFees};
 }
-module.exports={getSettingValue,activeSubscriberCounts,upsertPlatformFeeCollections,platformFeeSnapshot,confirmPlatformFee,dashboardBase,settings,updateSetting,reportSummary};
+module.exports={getSettingValue,syncPlatformFeeCollections,platformFeeSnapshot,confirmPlatformFee,dashboardBase,settings,updateSetting,reportSummary};

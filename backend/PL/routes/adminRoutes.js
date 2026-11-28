@@ -36,7 +36,13 @@ r.put('/users/:id',[id(),
   body('business_name').optional({checkFalsy:true}).trim().isLength({max:200}),
 ],validate,h(c.updateUser));
 r.delete('/users/:id',[id()],validate,h(c.deleteUser));
-r.put('/platform-fees/:id/confirm',[id(),body('notes').optional().trim().isLength({max:500})],validate,h(c.confirmPlatformFee));
+r.put('/platform-fees/:id/confirm',[
+  id(),
+  body('received_subscriber_count').isInt({min:0,max:2147483647}).toInt(),
+  body('pending_subscriber_count').isInt({min:1,max:2147483647}).toInt(),
+  body('pending_amount_usd').isString().bail().matches(/^\d{1,8}(?:\.\d{1,4})?$/),
+  body('notes').optional().trim().isLength({max:500}),
+],validate,h(c.confirmPlatformFee));
 r.get('/generators',h(c.generators));
 r.get('/settings',h(c.settings));
 r.put('/settings/:key',[

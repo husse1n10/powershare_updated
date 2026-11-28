@@ -39,15 +39,31 @@ export default function AdminPlatformFees() {
     return () => request.abort();
   }, [month, year, reload, t.failed]);
 
+  useEffect(() => {
+    const refresh = () => setReload(version => version + 1);
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
   const changePeriod = nextPeriod => {
     setNotice(null);
     setParams({ month: String(nextPeriod.month), year: String(nextPeriod.year) }, { replace: true });
   };
 
   const confirmCollection = async row => {
+    const confirmation = {
+      received_subscriber_count: Number(row.received_subscriber_count),
+      pending_subscriber_count: Number(row.pending_subscriber_count),
+      pending_amount_usd: Number(row.pending_amount_usd).toFixed(4),
+    };
+    const values = {
+      owner: row.owner_name,
+      amount: formatFee(confirmation.pending_amount_usd),
+      count: confirmation.pending_subscriber_count,
+    };
     const approved = await confirm({
       title: t.confirmFeeCollection,
-      message: t.confirmFeeFrom.replace('{owner}', () => row.owner_name),
+      message: t.confirmFeeFrom.replace(/\{(owner|amount|count)\}/g, (_, key) => values[key]),
       confirmText: t.confirmCollection,
       cancelText: t.cancel,
       intent: 'warning',
@@ -56,7 +72,7 @@ export default function AdminPlatformFees() {
     setConfirmingId(row.id);
     setNotice(null);
     try {
-      const { data: result } = await api.put(`/admin/platform-fees/${row.id}/confirm`, {});
+      const { data: result } = await api.put(`/admin/platform-fees/${row.id}/confirm`, confirmation);
       setData(existing => {
         if (!existing) return existing;
         return {
@@ -64,6 +80,7 @@ export default function AdminPlatformFees() {
           rows: existing.rows.map(item => item.id === row.id ? { ...item, ...result.collection } : item),
         };
       });
+      setReload(version => version + 1);
       setNotice({ type: 'success', text: t.feeMarkedReceived });
     } catch (err) {
       if (err.response?.status === 409) {
@@ -82,7 +99,7 @@ export default function AdminPlatformFees() {
   const rows = allRows.filter(row =>
     [row.owner_name, row.business_name, row.status, t[row.status]]
       .some(value => String(value ?? '').toLocaleLowerCase().includes(query))
-  );
+  ).sort((left, right) => Number(right.status === 'pending') - Number(left.status === 'pending'));
   const emptyMessage = allRows.length ? t.noMatchingFeeCollections : <UiText>No collections for this period</UiText>;
   const badge = row => (
     <span className={row.status === 'received' ? 'badge-paid' : 'badge-unpaid'}>{t[row.status] || row.status}</span>
@@ -132,9 +149,13 @@ export default function AdminPlatformFees() {
                 </div>
                 <div className="data-card-row">
                   <span><UiText>Subscribers: </UiText><b>{Number(row.subscriber_count || 0)}</b></span>
-                  <b><bdi>{formatFee(row.expected_amount_usd)}</bdi></b>
+                  <span>{t.platformFeeReceived} <b><bdi>{formatFee(row.received_amount_usd)}</bdi></b></span>
                 </div>
-                {row.status === 'pending' && <div className="mt-2">{confirmButton(row)}</div>}
+                <div className="data-card-row">
+                  <span>{t.platformFeePendingSubscribers} <b>{row.pending_subscriber_count}</b></span>
+                  <span>{t.platformFeeDueNow} <b><bdi>{formatFee(row.pending_amount_usd)}</bdi></b></span>
+                </div>
+                {row.pending_subscriber_count > 0 && <div className="mt-2">{confirmButton(row)}</div>}
               </div>
             ))}
             {!rows.length && <div className="text-center text-muted p-3">{emptyMessage}</div>}
@@ -146,6 +167,8 @@ export default function AdminPlatformFees() {
                 <th scope="col"><UiText>Subs</UiText></th>
                 <th scope="col"><UiText>Fee/Sub</UiText></th>
                 <th scope="col"><UiText>Expected</UiText></th>
+                <th scope="col">{t.platformFeeReceived}</th>
+                <th scope="col">{t.platformFeeDueNow}</th>
                 <th scope="col">{t.status}</th>
                 <th scope="col"><UiText>Received At</UiText></th>
                 <th scope="col"><UiText>Confirmed By</UiText></th>
@@ -158,13 +181,18 @@ export default function AdminPlatformFees() {
                     <td>{Number(row.subscriber_count || 0)}</td>
                     <td><bdi>{formatFee(row.fee_per_subscriber_usd)}</bdi></td>
                     <td><b><bdi>{formatFee(row.expected_amount_usd)}</bdi></b></td>
+                    <td><bdi>{formatFee(row.received_amount_usd)}</bdi></td>
+                    <td>
+                      <b><bdi>{formatFee(row.pending_amount_usd)}</bdi></b>
+                      {row.pending_subscriber_count > 0 && <div className="text-muted small">{t.platformFeePendingSubscribers} {row.pending_subscriber_count}</div>}
+                    </td>
                     <td>{badge(row)}</td>
                     <td>{row.received_at ? formatDateTimeUtcPlus2(row.received_at) : '—'}</td>
                     <td>{row.confirmed_by_name || '—'}</td>
-                    <td>{row.status === 'pending' ? confirmButton(row) : '—'}</td>
+                    <td>{row.pending_subscriber_count > 0 ? confirmButton(row) : '—'}</td>
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan={8} className="text-center text-muted p-4">{emptyMessage}</td></tr>}
+                {!rows.length && <tr><td colSpan={10} className="text-center text-muted p-4">{emptyMessage}</td></tr>}
               </tbody>
             </table>
           </div>

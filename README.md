@@ -120,6 +120,7 @@ Defects DEF-051 to DEF-075 are recorded in `qa/defect-log.md`: 22 fixed, DEF-063
 2. Set the database credentials and secure JWT secrets.
 3. Run `npm run db:init` from `backend/` to create the PowerShare schema on a new database.
 4. **Existing databases** created from an earlier schema: run `npm run db:migrate` once. `db:init` uses `CREATE TABLE IF NOT EXISTS` and never alters existing tables; migration 001 repairs orphaned carried balances and adds the invoice-lineage and meter-reading constraints; migration 002 adds subscriber applications for registration before meter assignment.
+   Migration 005 carries forward confirmed platform fee balances and tracks covered subscribers so same-month additions can be collected separately.
 5. For a local demonstration or QA database only, run `npm run db:seed:demo`.
 
 The core schema deliberately does **not** create known demo users. `db:seed:demo` refuses to run with `NODE_ENV=production`.
