@@ -1,32 +1,27 @@
 'use strict';
 const fs=require('fs/promises');
 const path=require('path');
-const os=require('os');
 const sharp=require('sharp');
-const {createWorker}=require('tesseract.js');
+const {startWorker,withTimeout}=require('../../DAL/providers/localOcr');
 const subscriberRepo=require('../../DAL/repositories/subscriberRepository');
 const profileRepo=require('../../DAL/repositories/profileRepository');
 const {validateMeterReading}=require('../domain/billingRules');
 const {normalizeMeterNumber,parseOcrText}=require('../domain/ocrRules');
+const {recognizeMeter}=require('./azureMeterService');
 const AppError=require('../../utils/AppError');
 
 // DEF-067: OCR must not depend on a runtime CDN download and must never hang a
 // request (which also kept private meter photos on disk). The English model is
 // bundled via @tesseract.js-data/eng and every OCR step has a timeout.
 const OCR_TIMEOUT_MS=Number(process.env.OCR_TIMEOUT_MS||45000);
-function ocrWorkerOptions(){
-  const opts={errorHandler:()=>{},cachePath:path.join(os.tmpdir(),'powershare-tessdata')};
-  try{const eng=require('@tesseract.js-data/eng');opts.langPath=eng.langPath;opts.gzip=eng.gzip;}catch(_){/* falls back to tesseract.js default download */}
-  return opts;
-}
-function withTimeout(promise,ms){let t;return Promise.race([promise,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('OCR timeout')),ms);})]).finally(()=>clearTimeout(t));}
 async function recognizeImage(imagePath){
   if(!imagePath)throw new AppError('Meter image is required',422,'METER_IMAGE_REQUIRED');
+  if(process.env.AZURE_OCR_ENDPOINT||process.env.AZURE_OCR_KEY)return recognizeMeter(imagePath);
   const prepared=`${imagePath}.processed.png`;
   try{await sharp(imagePath).greyscale().normalize().sharpen().resize({width:1600,withoutEnlargement:true}).png().toFile(prepared);}
   catch(_){await fs.unlink(prepared).catch(()=>{});throw new AppError('The uploaded file is not a readable JPG, PNG or WEBP image',422,'INVALID_IMAGE');}
   let worker;
-  try{worker=await withTimeout(createWorker('eng',1,ocrWorkerOptions()),OCR_TIMEOUT_MS);}
+  try{worker=await withTimeout(startWorker(),OCR_TIMEOUT_MS);}
   catch(_){await fs.unlink(prepared).catch(()=>{});throw new AppError('OCR engine is unavailable. Enter the meter reading manually.',503,'OCR_UNAVAILABLE');}
   try{
     let result;
@@ -37,13 +32,29 @@ async function recognizeImage(imagePath){
   }finally{await worker.terminate(); await fs.unlink(prepared).catch(()=>{});}
 }
 
+async function scanMeter(ownerId,imagePath){
+  const ocr=await recognizeImage(imagePath);
+  if(!ocr.candidates){
+    const subscriber=ocr.meterNumber?await subscriberRepo.findByMeter(ownerId,ocr.meterNumber):null;
+    return {ocr,subscriber,requires_confirmation:true};
+  }
+  const {candidates,rawText,ambiguous}=ocr;
+  const matches=await Promise.all(candidates.map(async candidate=>({
+    candidate,subscriber:await subscriberRepo.findByMeter(ownerId,candidate.meterNumber),
+  })));
+  const matched=matches.filter(match=>match.subscriber);
+  const selected=matched.length===1?matched[0]:matches.length===1&&!ambiguous?matches[0]:null;
+  return {
+    ocr:{rawText,meterNumber:'',readingValue:null,confidence:null,...selected?.candidate,ambiguous:!selected&&ambiguous},
+    subscriber:selected?.subscriber||null,
+    requires_confirmation:true,
+  };
+}
+
 async function scanForOwner(userId,imagePath){
   try{
     const owner=await profileRepo.getOwnerByUserId(userId); if(!owner)throw new AppError('Owner profile not found',404,'OWNER_NOT_FOUND');
-    const ocr=await recognizeImage(imagePath);
-    let subscriber=null;
-    if(ocr.meterNumber) subscriber=await subscriberRepo.findByMeter(owner.id,ocr.meterNumber);
-    return {ocr,subscriber,requires_confirmation:true};
+    return await scanMeter(owner.id,imagePath);
   }finally{
     if(imagePath)await fs.unlink(imagePath).catch(()=>{});
   }
@@ -51,9 +62,7 @@ async function scanForOwner(userId,imagePath){
 async function scanForCollector(userId,imagePath){
   try{
     const collector=await profileRepo.getCollectorByUserId(userId); if(!collector)throw new AppError('Collector profile not found',404,'COLLECTOR_NOT_FOUND');
-    const ocr=await recognizeImage(imagePath); let subscriber=null;
-    if(ocr.meterNumber) subscriber=await subscriberRepo.findByMeter(collector.owner_id,ocr.meterNumber);
-    return {ocr,subscriber,requires_confirmation:true};
+    return await scanMeter(collector.owner_id,imagePath);
   }finally{
     if(imagePath)await fs.unlink(imagePath).catch(()=>{});
   }

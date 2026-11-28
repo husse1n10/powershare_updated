@@ -22,7 +22,8 @@ test('QA-VALID-014 collector and subscriber financial routes validate IDs and bo
   const subscriber=read('PL/routes/subscriberRoutes.js');
   assert.match(collector,/r\.put\('\/bills\/:id\/pay',\[id\(\),body\('amount_lbp'\)\.optional\(\)\.isFloat\(\{gt:0\}\)/);
   assert.match(collector,/body\('notes'\)\.optional\(\{checkFalsy:true\}\)\.trim\(\)\.isLength\(\{max:500\}\)/);
-  assert.match(subscriber,/r\.post\('\/bills\/:id\/simulated-payment',\[id\(\),body\('amount_lbp'\)\.optional\(\)\.isFloat\(\{gt:0\}\)/);
+  assert.match(subscriber,/r\.post\('\/bills\/:id\/stripe-checkout',\[id\(\)\],validate/);
+  assert.match(subscriber,/body\('session_id'\)\.isString\(\)\.matches\(\/\^cs_test_/);
 });
 
 test('QA-VALID-015 bulk bill/assignment inputs have explicit size bounds',()=>{

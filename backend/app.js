@@ -13,6 +13,8 @@ const ownerRoutes=require('./PL/routes/ownerRoutes');
 const collectorRoutes=require('./PL/routes/collectorRoutes');
 const subscriberRoutes=require('./PL/routes/subscriberRoutes');
 const commonRoutes=require('./PL/routes/commonRoutes');
+const {stripeWebhook}=require('./PL/controllers/subscriberController');
+const asyncHandler=require('./utils/asyncHandler');
 const {notFound,errorHandler}=require('./middleware/errorHandler');
 const health=require('./BLL/services/healthService');
 
@@ -21,10 +23,11 @@ if(process.env.DYNO) app.set('trust proxy',1);
 app.disable('x-powered-by');
 app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'}}));
 app.use(cors({origin:process.env.FRONTEND_ORIGIN||'http://localhost:3000',credentials:true}));
+app.use(rateLimit({windowMs:60*1000,max:300,standardHeaders:true,legacyHeaders:false}));
+app.post('/api/stripe/webhook',express.raw({type:'application/json',limit:'256kb'}),asyncHandler(stripeWebhook));
 app.use(express.json({limit:'2mb'}));
 app.use(express.urlencoded({extended:true,limit:'2mb'}));
 app.use(cookieParser());
-app.use(rateLimit({windowMs:60*1000,max:300,standardHeaders:true,legacyHeaders:false}));
 app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'PowerShare API',architecture:'PL-BLL-DAL',time:new Date().toISOString()}));
 app.get('/api/ready',async(_req,res)=>{
   const ready=await health.isDatabaseReady();

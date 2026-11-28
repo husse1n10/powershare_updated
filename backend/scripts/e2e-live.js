@@ -39,6 +39,12 @@ async function main(){
     const now=new Date();const month=Number(process.env.E2E_MONTH||now.getUTCMonth()+1);const year=Number(process.env.E2E_YEAR||now.getUTCFullYear());
     const sub=subs.find(x=>Number(x.subscription_active||x.sub_active||x.is_active)===1)||subs[0];
     const plan=plans.find(x=>Number(x.id)===Number(sub.plan_id))||plans[0];
+    const generators=await request(base,'GET','/api/admin/generators',{token:tokens.admin});
+    const generator=generators.find(row=>Number(row.id)===Number(sub.generator_id));
+    assert.ok(generator,'Admin can see the seeded subscriber’s generator');
+    assert.equal(Number(generator.plan_count),plans.filter(row=>Number(row.generator_id)===Number(generator.id)).length);
+    assert.equal(Number(generator.subscriber_count),subs.filter(row=>Number(row.generator_id)===Number(generator.id)&&Number(row.subscription_active)===1).length);
+    check('E2E-ADMIN-002 generator plans and subscriber counts');
     await request(base,'PUT','/api/owner/plan-pricing-rules',{token:tokens.owner,body:{plan_id:plan.id,month,year,threshold_kwh:100,base_cost_below_lbp:10000,base_cost_above_lbp:12000,maintenance_lbp:500000,usd_lbp_rate:89700}});
     check('E2E-PRICE-001 monthly pricing save');
 
@@ -72,11 +78,21 @@ async function main(){
 
     const subscriberBills=await request(base,'GET','/api/subscriber/bills',{token:tokens.subscriber});assert.ok(subscriberBills.some(x=>Number(x.id)===Number(bill.id)));check('E2E-PORTAL-001 subscriber bill visibility');
     const notifications=await request(base,'GET','/api/notifications?limit=100',{token:tokens.subscriber});assert.ok(Array.isArray(notifications.items));check('E2E-NOTIFY-002 subscriber notifications');
+    await assert.rejects(request(base,'GET','/api/notifications',{token:tokens.admin}),{status:403});
+    await assert.rejects(request(base,'PUT','/api/notifications/read-all',{token:tokens.admin}),{status:403});
+    await assert.rejects(request(base,'PUT','/api/notifications/1/read',{token:tokens.admin}),{status:403});
+    check('E2E-NOTIFY-003 admin cannot access notifications');
 
     const ticket=await request(base,'POST','/api/support/tickets',{token:tokens.subscriber,body:{subject:'Live QA test ticket',category:'technical',description:'Created by the automated live end-to-end QA workflow.',priority:'low'}});assert.ok(ticket.id);check('E2E-SUPPORT-001 support ticket create');
     const ownerTickets=await request(base,'GET','/api/support/tickets',{token:tokens.owner});assert.ok(ownerTickets.some(x=>Number(x.id)===Number(ticket.id)));check('E2E-SUPPORT-002 owner receives tenant ticket');
     await assert.rejects(request(base,'GET',`/api/support/tickets/${ticket.id}`,{token:tokens.admin}),{status:403});
     check('E2E-SUPPORT-003 admin cannot access support tickets');
+
+    const auditMatches=await request(base,'GET','/api/admin/audit-logs?limit=1&search=%20login_success%20',{token:tokens.admin});
+    assert.deepEqual(auditMatches.map(row=>row.action),['LOGIN_SUCCESS']);
+    const missingAuditMatches=await request(base,'GET','/api/admin/audit-logs?search=%25%25%25%25%25',{token:tokens.admin});
+    assert.deepEqual(missingAuditMatches,[]);
+    check('E2E-AUDIT-001 audit search filters history before limiting results');
 
     const report=await request(base,'GET',`/api/owner/reports/summary?month=${month}&year=${year}`,{token:tokens.owner});assert.equal(Number(report.period.month),month);assert.equal(Number(report.period.year),year);check('E2E-REPORT-001 owner period report');
     const adminReport=await request(base,'GET',`/api/admin/reports/summary?month=${month}&year=${year}`,{token:tokens.admin});

@@ -4,10 +4,8 @@ const subscriberRepo=require('../../DAL/repositories/subscriberRepository');
 const generatorRepo=require('../../DAL/repositories/generatorRepository');
 const billingRepo=require('../../DAL/repositories/billingRepository');
 const profileRepo=require('../../DAL/repositories/profileRepository');
-const adminRepo=require('../../DAL/repositories/adminRepository');
 const notifications=require('./notificationService');
 const {calculateConsumption,calculateInvoice,applyPayment,buildInvoiceNumber,assertClientPreviousReading,initialInvoiceStatus}=require('../domain/billingRules');
-const {isFeatureEnabled}=require('../domain/featureFlagRules');
 const {ensureBillPayable}=require('../domain/financialIntegrityRules');
 const AppError=require('../../utils/AppError');
 
@@ -22,6 +20,10 @@ async function generateForContext(owner,userId,input){
   let meterReadingId=input.meter_reading_id||null; let consumption=0; let createdReadingId=null;
   const suppliedReading=input.current_reading??input.new_meter_reading;
   if(suppliedReading!==undefined&&suppliedReading!==null&&suppliedReading!==''){
+    if(input.ocr_confirmed===true&&(!Number.isSafeInteger(Number(suppliedReading))
+      ||(input.ocr?.readingValue!=null&&!Number.isSafeInteger(Number(input.ocr.readingValue))))){
+      throw new AppError('Confirm a whole kWh reading.',422,'INVALID_METER_READING');
+    }
     const previous=await subscriberRepo.previousReading(sub.subscription_id,sub.initial_kwh_consumed);
     assertClientPreviousReading(input.previous_reading,previous);
     consumption=calculateConsumption(suppliedReading,previous);
@@ -52,21 +54,20 @@ async function generateForContext(owner,userId,input){
 }
 async function generateForOwner(userId,input){const owner=await profileRepo.getOwnerByUserId(userId);if(!owner)throw new AppError('Owner profile not found',404,'OWNER_NOT_FOUND');return generateForContext(owner,userId,input);}
 async function generateForCollector(userId,input){const collector=await profileRepo.getCollectorByUserId(userId);if(!collector)throw new AppError('Collector profile not found',404,'COLLECTOR_NOT_FOUND');const owner=await generatorRepo.getOwnerSettings(collector.owner_id);if(!owner)throw new AppError('Owner profile not found',404,'OWNER_NOT_FOUND');return generateForContext(owner,userId,input);}
-async function payBill({bill,userId,ownerId=null,collectorId=null,amountUsd=0,amountLbp=0,paymentMethod='cash',transactionReference=null,notes=null}){
+async function payBill({bill,userId,ownerId=null,collectorId=null,amountUsd=0,amountLbp=0,paymentMethod='cash',transactionReference=null,notes=null,checkoutId=null}){
   if(ownerId&&Number(bill.owner_id)!==Number(ownerId))throw new AppError('Bill not found',404,'BILL_NOT_FOUND');
   ensureBillPayable(bill);
   const p=applyPayment({amountDueLbp:bill.amount_due_lbp,amountDueUsd:bill.amount_due_usd,alreadyReceivedLbp:bill.amount_received_lbp,alreadyReceivedUsd:bill.amount_received_usd,paymentAmountUsd:amountUsd,paymentAmountLbp:amountLbp,usdLbpRate:bill.usd_lbp_rate});
-  let paymentId;
+  let recorded;
   try{
-    paymentId=await billingRepo.recordPaymentAndUpdateBill({bill,payment:{...p,payment_method:paymentMethod,transaction_reference:transactionReference,notes},collectorId,recordedBy:userId});
+    recorded=await billingRepo.recordPaymentAndUpdateBill({bill,payment:{...p,payment_method:paymentMethod,transaction_reference:transactionReference,notes},collectorId,recordedBy:userId,checkoutId});
   }catch(err){
     if(err?.code==='PAYMENT_CONFLICT')throw new AppError('The bill changed while this payment was being processed. Reload the bill and try again.',409,'PAYMENT_CONFLICT');
     throw err;
   }
-  if(bill.subscriber_user_id)await notifications.notifyUser(bill.subscriber_user_id,'payment','Payment recorded',`A payment was recorded for invoice ${bill.invoice_number}.`,'/subscriber/payments');
-  return {...p,payment_id:paymentId};
+  if(bill.subscriber_user_id&&(!checkoutId||recorded.created))await notifications.notifyUser(bill.subscriber_user_id,'payment','Payment recorded',`A payment was recorded for invoice ${bill.invoice_number}.`,'/subscriber/payments');
+  return checkoutId?{...p,payment_id:recorded.paymentId,checkout_status:recorded.status,created:recorded.created}:{...p,payment_id:recorded};
 }
 async function ownerPay(userId,billId,input={}){const owner=await profileRepo.getOwnerByUserId(userId);if(!owner)throw new AppError('Owner profile not found',404,'OWNER_NOT_FOUND');const bill=await billingRepo.getBillForOwner(owner.id,billId);if(!bill)throw new AppError('Bill not found',404,'BILL_NOT_FOUND');const amountUsd=input.amount_usd??input.amount_received_usd??((input.amount_lbp??input.amount_received_lbp)?0:Number(bill.remaining_balance_usd||bill.amount_due_usd||0));const amountLbp=input.amount_lbp??input.amount_received_lbp??0;return payBill({bill,userId,ownerId:owner.id,amountUsd,amountLbp,paymentMethod:input.payment_method||'cash',transactionReference:input.transaction_reference,notes:input.notes});}
 async function collectorPay(userId,billId,input={}){const collector=await profileRepo.getCollectorByUserId(userId);if(!collector)throw new AppError('Collector profile not found',404,'COLLECTOR_NOT_FOUND');const bill=await billingRepo.getBill(billId);if(!bill||Number(bill.owner_id)!==Number(collector.owner_id))throw new AppError('Bill not found',404,'BILL_NOT_FOUND');const amountUsd=input.amount_usd??input.amount_received_usd??((input.amount_lbp??input.amount_received_lbp)?0:Number(bill.remaining_balance_usd||bill.amount_due_usd||0));const amountLbp=input.amount_lbp??input.amount_received_lbp??0;return payBill({bill,userId,ownerId:collector.owner_id,collectorId:collector.id,amountUsd,amountLbp,paymentMethod:'cash',notes:input.notes});}
-async function subscriberSimulatedPay(userId,billId,input){const enabled=isFeatureEnabled(await adminRepo.getSettingValue('simulated_online_payment_enabled'),true);if(!enabled)throw new AppError('Simulated online payment is disabled',403,'SIMULATED_PAYMENT_DISABLED');const bill=await billingRepo.getBillBySubscriberUser(userId,billId);if(!bill)throw new AppError('Bill not found',404,'BILL_NOT_FOUND');const full=await billingRepo.getBill(billId);return payBill({bill:full,userId,amountUsd:input.amount_usd||0,amountLbp:input.amount_lbp||0,paymentMethod:'simulated_online',transactionReference:`SIM-${Date.now()}`});}
-module.exports={generateForOwner,generateForCollector,ownerPay,collectorPay,subscriberSimulatedPay};
+module.exports={generateForOwner,generateForCollector,ownerPay,collectorPay,payBill};

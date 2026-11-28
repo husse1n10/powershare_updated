@@ -10,7 +10,7 @@ import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { getCurrentMonthYearUtcPlus2, formatDateTimeUtcPlus2 } from '../../utils/timezone';
 import AppSelect from '../Shared/AppSelect';
 import PhoneField from '../Shared/PhoneField';
-import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiCheck, FiEdit2, FiToggleLeft, FiToggleRight, FiSettings, FiSave, FiShield, FiUser } from 'react-icons/fi';
+import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiCheck, FiEdit2, FiToggleLeft, FiToggleRight, FiSave, FiShield, FiUser } from 'react-icons/fi';
 
 // ── ADMIN DASHBOARD ────────────────────────────────────────────────────────────
 export function AdminDashboard() {
@@ -132,7 +132,7 @@ export function AdminDashboard() {
   }];
   return <div>
       <div className="page-header">
-        <h4 className="page-title">{t.adminDashboard}</h4>
+        <span className="text-muted small">{MONTHS[activePeriod.month]} {activePeriod.year}</span>
         <div style={{
         display: 'flex',
         gap: 8,
@@ -158,13 +158,6 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      <div style={{
-      fontSize: '0.76rem',
-      color: 'var(--text-muted)',
-      marginBottom: 14
-    }}>
-        {MONTHS[activePeriod.month]} {activePeriod.year}
-      </div>
 
       {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}><UiText>{msg.text}</UiText><button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
 
@@ -502,11 +495,7 @@ export function AdminUsers() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return <div>
       <div className="page-header">
-        <h4 className="page-title">{t.users} <span style={{
-          fontSize: '0.8rem',
-          color: 'var(--text-muted)',
-          fontWeight: 400
-        }}>({total})</span></h4>
+        <span className="text-muted small">{total} {t.users}</span>
         <button className="btn btn-primary" onClick={() => { setForm(EMPTY_USER_FORM); setShowModal(true); }}><FiPlus /><UiText> Create User</UiText></button>
       </div>
 
@@ -701,10 +690,7 @@ export function AdminUsers() {
                 ...f,
                 username: e.target.value
               }))} required /></div>
-              <div className="col-12 col-sm-6"><PhoneField value={form.phone} onChange={e => setForm(f => ({
-                ...f,
-                phone: e.target.value
-              }))} /></div>
+              <div className="col-12 col-sm-6"><PhoneField value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} /></div>
               <div className="col-12 col-sm-6"><label className="form-label"><UiText>Role</UiText></label>
                 <AppSelect className="form-select" value={form.role} onChange={e => setForm(f => ({
                 ...f,
@@ -755,10 +741,7 @@ export function AdminUsers() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-12 col-sm-6">
-                <PhoneField value={editForm.phone} onChange={e => setEditForm(f => ({
-                ...f,
-                phone: e.target.value
-              }))} />
+                <PhoneField value={editForm.phone} onValueChange={phone => setEditForm(f => ({ ...f, phone }))} />
               </div>
               <div className="col-12 col-sm-6">
                 <label className="form-label">{t.password} <span style={{
@@ -821,15 +804,11 @@ export function AdminGenerators() {
   const filtered = generators.filter(g => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return [g.name, g.location_name, g.main_meter_number, g.owner_name, g.owner_phone, g.business_name].some(v => String(v || '').toLowerCase().includes(q));
+    return [g.name, g.location_name, g.owner_name, g.owner_phone, g.business_name].some(v => String(v || '').toLowerCase().includes(q));
   });
   return <div>
       <div className="page-header">
-        <h4 className="page-title">{t.generators} <span style={{
-          fontSize: '0.8rem',
-          color: 'var(--text-muted)',
-          fontWeight: 400
-        }}>({filtered.length})</span></h4>
+        <span className="text-muted small">{filtered.length} {t.generators}</span>
         <div className="search-wrap" style={{
         width: '100%',
         maxWidth: 260
@@ -868,9 +847,6 @@ export function AdminGenerators() {
                   </div>
                   <div className="data-card-row">
                     <span>{t.plans}: {g.plan_count || 0} · {t.subscribers}: {g.subscriber_count || 0}</span>
-                    {g.main_meter_number && <code style={{
-                fontSize: '0.72rem'
-              }}>{g.main_meter_number}</code>}
                   </div>
                 </div>)}
               {!filtered.length && <div style={{
@@ -885,7 +861,7 @@ export function AdminGenerators() {
             <div className="d-none d-md-block table-responsive">
               <table className="table table-hover mb-0">
                 <thead>
-                  <tr><th>{t.generator}</th><th><UiText>Owner</UiText></th><th>{t.businessName}</th><th><UiText>Location</UiText></th><th><UiText>Meter #</UiText></th><th>{t.plans}</th><th>{t.subscribers}</th><th>{t.status}</th></tr>
+                  <tr><th>{t.generator}</th><th><UiText>Owner</UiText></th><th>{t.businessName}</th><th><UiText>Location</UiText></th><th>{t.plans}</th><th>{t.subscribers}</th><th>{t.status}</th></tr>
                 </thead>
                 <tbody>
                   {filtered.map(g => <tr key={g.id}>
@@ -904,12 +880,11 @@ export function AdminGenerators() {
                       <td style={{
                   fontSize: '0.84rem'
                 }}>{g.location_name || '—'}</td>
-                      <td><code>{g.main_meter_number || '—'}</code></td>
                       <td>{Number(g.plan_count || 0)}</td>
                       <td>{Number(g.subscriber_count || 0)}</td>
                       <td><span className={g.is_active ? 'badge-active' : 'badge-inactive'}>{g.is_active ? t.active : t.inactive}</span></td>
                     </tr>)}
-                  {!filtered.length && <tr><td colSpan={8} style={{
+                  {!filtered.length && <tr><td colSpan={7} style={{
                   textAlign: 'center',
                   color: 'var(--text-muted)',
                   padding: '24px',
@@ -946,7 +921,7 @@ export function AdminSettings() {
     let mounted = true;
     Promise.all([api.get('/admin/settings'), api.get('/auth/me')]).then(([settingsRes, meRes]) => {
       if (!mounted) return;
-      setSettings(settingsRes.data || []);
+      setSettings((settingsRes.data || []).filter(setting => setting.setting_key !== 'simulated_online_payment_enabled'));
       const me = meRes.data || {};
       setPersonal({
         full_name: me.full_name || '',
@@ -1020,12 +995,6 @@ export function AdminSettings() {
     padding: '40px 0'
   }}><div className="spinner-border" /></div>;
   return <div>
-      <div className="page-header">
-        <h4 className="page-title"><FiSettings style={{
-          marginRight: 7,
-          verticalAlign: 'middle'
-        }} />{t.settings}</h4>
-      </div>
       {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}><UiText>{msg.text}</UiText><button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
       <div className="table-card mb-3">
         <div className="card-header-row">
@@ -1070,10 +1039,7 @@ export function AdminSettings() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-md-4">
-                <PhoneField value={personal.phone} onChange={e => setPersonal(p => ({
-                ...p,
-                phone: e.target.value
-              }))} />
+                <PhoneField value={personal.phone} onValueChange={phone => setPersonal(p => ({ ...p, phone }))} />
               </div>
               <div className="col-md-4">
                 <label className="form-label">{t.password}</label>

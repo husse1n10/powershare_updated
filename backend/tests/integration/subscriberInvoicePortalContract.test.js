@@ -32,5 +32,5 @@ test('QA-PORTAL-I18N-001 subscriber dashboard billing consumption payment outage
   const files=['SubscriberDashboard.js','SubscriberBills.js','SubscriberConsumption.js','SubscriberPayments.js','SubscriberOutages.js','SubscriberSettings.js'];
   for(const file of files){const src=read(`../frontend/src/components/Subscriber/${file}`);assert.match(src,/useLang/);}
   const i18n=read('../frontend/src/i18n.js');
-  for(const key of ['subscriberDashboard','consumptionHistory','paymentHistory','outageSchedule','simulatePayment','viewInvoice','profileSecurity']) assert.match(i18n,new RegExp(`${key}:`));
+  for(const key of ['subscriberDashboard','consumptionHistory','paymentHistory','outageSchedule','payByCard','viewInvoice','profileSecurity']) assert.match(i18n,new RegExp(`${key}:`));
 });

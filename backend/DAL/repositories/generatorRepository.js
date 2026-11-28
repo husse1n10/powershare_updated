@@ -7,7 +7,8 @@ async function findById(ownerId,id){return queryOne('SELECT * FROM generators WH
 async function create(ownerId,d){const r=await query('INSERT INTO generators(owner_id,name,location_name,total_kw,max_amperage,status,is_active) VALUES (?,?,?,?,?,?,?)',[ownerId,d.name,d.location_name,Number(d.total_kw||0),d.max_amperage??null,d.status||'active',d.is_active??1]);return findById(ownerId,r.insertId);}
 async function update(ownerId,id,d){const allowed=['name','location_name','total_kw','max_amperage','status','is_active'];const keys=Object.keys(d).filter(k=>allowed.includes(k));if(keys.length)await query(`UPDATE generators SET ${keys.map(k=>`${k}=?`).join(',')} WHERE id=? AND owner_id=?`,[...keys.map(k=>d[k]),id,ownerId]);return findById(ownerId,id);}
 async function remove(ownerId,id){return query('UPDATE generators SET is_active=0,status=\'inactive\' WHERE id=? AND owner_id=?',[id,ownerId]);}
-async function listAll(){return query(`SELECT g.*,u.full_name owner_name,go.business_name,COUNT(DISTINCT s.id) subscriber_count
+async function listAll(){return query(`SELECT g.*,u.full_name owner_name,go.business_name,
+COUNT(DISTINCT p.id) plan_count,COUNT(DISTINCT s.id) subscriber_count
 FROM generators g JOIN generator_owners go ON go.id=g.owner_id JOIN users u ON u.id=go.user_id
 LEFT JOIN plans p ON p.generator_id=g.id LEFT JOIN subscriptions s ON s.plan_id=p.id AND s.is_active=1
 GROUP BY g.id ORDER BY g.created_at DESC`);}

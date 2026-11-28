@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS payments (
   amount_usd DECIMAL(10,2) NOT NULL DEFAULT 0,
   amount_lbp DECIMAL(15,2) NOT NULL DEFAULT 0,
   usd_lbp_rate DECIMAL(12,2) NOT NULL,
-  payment_method ENUM('cash','simulated_online','bank','other') NOT NULL DEFAULT 'cash',
+  payment_method ENUM('cash','simulated_online','bank','other','stripe') NOT NULL DEFAULT 'cash',
   transaction_reference VARCHAR(120) NULL,
   status ENUM('completed','reversed') NOT NULL DEFAULT 'completed',
   paid_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -301,6 +301,19 @@ CREATE TABLE IF NOT EXISTS payments (
   FOREIGN KEY (recorded_by) REFERENCES users(id) ON DELETE RESTRICT,
   INDEX idx_payments_bill (bill_id),
   INDEX idx_payments_owner_date (owner_id, paid_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Keep checkout references if an unpaid invoice is deleted, so a late payment can be refunded.
+CREATE TABLE IF NOT EXISTS stripe_checkouts (
+  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  bill_id INT NOT NULL,
+  subscriber_user_id INT NOT NULL,
+  amount_cents INT UNSIGNED NOT NULL,
+  expires_at INT UNSIGNED NOT NULL,
+  session_id VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL UNIQUE,
+  payment_id INT NULL,
+  status ENUM('open','expired','paid','refund_pending','refunded') NOT NULL DEFAULT 'open',
+  open_bill_id INT GENERATED ALWAYS AS (CASE WHEN status='open' THEN bill_id END) STORED UNIQUE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS collector_settlements (

@@ -51,8 +51,9 @@ test('QA-OCR-CONFIRM-001 OCR scan explicitly requires confirmation before readin
 });
 
 test('QA-AUTOID-001 OCR meter number lookup identifies subscriber only in current owner scope',()=>{
-  assert.match(meterService,/subscriberRepo\.findByMeter\(owner\.id,ocr\.meterNumber\)/);
-  assert.match(meterService,/subscriberRepo\.findByMeter\(collector\.owner_id,ocr\.meterNumber\)/);
+  assert.match(meterService,/scanMeter\(owner\.id,imagePath\)/);
+  assert.match(meterService,/scanMeter\(collector\.owner_id,imagePath\)/);
+  assert.match(meterService,/subscriberRepo\.findByMeter\(ownerId,candidate\.meterNumber\)/);
   assert.match(subscriberRepo,/WHERE s\.owner_id=\? AND s\.is_active=1/);
 });
 

@@ -54,10 +54,24 @@ test('FR-002 registration is available without loading or choosing a provider', 
 
 test('FR-002 signup sends account details only, then offers sign-in', async () => {
   await render(<Register />);
-  for (const [id, value] of [['name', 'QA New User'], ['username', 'qanewuser'], ['phone', '+96171123456'], ['password', 'Abc123!x']]) await change(document.querySelector('#register-' + id), value);
+  const phone = document.querySelector('#register-phone');
+  expect(document.querySelector('#register-phone-prefix').textContent).toBe('+961');
+  expect(phone.value).toBe('');
+  for (const [id, value] of [['name', 'QA New User'], ['username', 'qanewuser'], ['password', 'Abc123!x']]) await change(document.querySelector('#register-' + id), value);
+  for (const value of ['312345', '711234567', '7112345678', '7112345a']) {
+    await change(phone, value);
+    await act(async () => {
+      expect(phone.checkValidity()).toBe(false);
+    });
+  }
+  expect(document.querySelector('#register-phone-error').textContent).toBe('Enter seven or eight digits after +961.');
+  await change(phone, '3123456');
+  expect(phone.checkValidity()).toBe(true);
+  await change(phone, '71123456');
+  expect(phone.value).toBe('71123456');
   expect(document.querySelector('form').checkValidity()).toBe(true);
   await submit(document.querySelector('form'));
-  expect(api.post).toHaveBeenCalledWith('/auth/register', expect.objectContaining({ username: 'qanewuser', password: 'Abc123!x' }));
+  expect(api.post).toHaveBeenCalledWith('/auth/register', expect.objectContaining({ username: 'qanewuser', password: 'Abc123!x', phone: '+96171123456' }));
   expect(api.post.mock.calls[0][1]).not.toHaveProperty('generator_id');
   expect(document.body.textContent).toContain('Account created. Sign in');
 });
@@ -118,6 +132,13 @@ test('FR-045 audit rows display an available actor name instead of only the nume
   api.get.mockResolvedValue({ data: [{ id: 1, user_id: 8, full_name: 'QA Administrator', action: 'LOGIN_SUCCESS', created_at: '2026-11-14T00:00:00Z' }] });
   await render(<AdminAudit />); expect(document.body.textContent).toContain('QA Administrator');
   expect(auditActorLabel({ username: 'qauser', user_id: 8 })).toBe('qauser'); expect(auditActorLabel({ user_id: 8 })).toBe('8'); expect(auditActorLabel({})).toBe('System');
+  api.get.mockResolvedValueOnce({ data: [] });
+  await change(document.querySelector('[aria-label="Search audit log"]'), '  subscription  ');
+  await act(async () => jest.advanceTimersByTime(250));
+  expect(api.get).toHaveBeenLastCalledWith('/admin/audit-logs', expect.objectContaining({
+    params: { limit: 300, search: 'subscription' }
+  }));
+  expect(document.body.textContent).toContain('No matching audit records.');
 });
 
 test('FR-046 Arabic user management translates the observed English controls', async () => {

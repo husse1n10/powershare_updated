@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { matchPath, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLang } from '../../contexts/LangContext';
+import UiText from '../Shared/UiText';
 import {
   FiHome, FiZap, FiUsers, FiFileText, FiSettings,
-  FiBarChart2, FiList, FiLogOut, FiMenu, FiX, FiHash, FiBookOpen,
+  FiBarChart2, FiList, FiLogOut, FiChevronLeft, FiChevronRight, FiHash, FiBookOpen,
   FiCamera, FiBell, FiMessageSquare, FiActivity, FiClock, FiCreditCard, FiLink, FiLock,
 } from 'react-icons/fi';
 
@@ -14,12 +15,24 @@ export default function Layout({ children }) {
   const { t, lang, switchLang } = useLang();
   const navigate  = useNavigate();
   const location  = useLocation();
+  const sidebarToggle = useRef(null);
   const [collapsed, setCollapsed]   = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => window.innerWidth <= 768);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setMobileOpen(false);
+      sidebarToggle.current?.focus();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileOpen]);
 
   useEffect(() => {
     const handler = () => {
@@ -32,7 +45,7 @@ export default function Layout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!user?.id) { setUnreadNotifications(0); return undefined; }
+    if (!user?.id || user.role === 'admin') { setUnreadNotifications(0); return undefined; }
     let active = true;
     const refreshUnread = async () => {
       try {
@@ -56,17 +69,19 @@ export default function Layout({ children }) {
       window.removeEventListener('powershare:notifications-changed', refreshUnread);
       if (socket) socket.disconnect();
     };
-  }, [user?.id, accessToken]);
+  }, [user?.id, user?.role, accessToken]);
 
   const isSidebarCollapsed = !isMobileViewport && collapsed;
+  const sidebarExpanded = isMobileViewport ? mobileOpen : !collapsed;
+  const pointsRight = lang === 'ar' ? sidebarExpanded : !sidebarExpanded;
+  const Chevron = pointsRight ? FiChevronRight : FiChevronLeft;
 
   const adminNav = [
-    { to: '/admin',            label: t.dashboard,   icon: <FiHome /> },
+    { to: '/admin',            label: t.dashboard,   pageTitle: t.adminDashboard, icon: <FiHome /> },
     { to: '/admin/users',      label: t.users,       icon: <FiUsers /> },
     { to: '/admin/generators', label: t.generators,  icon: <FiZap /> },
-    { to: '/admin/reports',    label: t.reports || 'Reports',      icon: <FiBarChart2 /> },
+    { to: '/admin/reports',    label: t.reports, pageTitle: 'Reports & Analytics', icon: <FiBarChart2 /> },
     { to: '/admin/audit',      label: t.auditLog || 'Audit Log',    icon: <FiActivity /> },
-    { to: '/notifications',    label: t.notifications || 'Notifications',icon: <FiBell /> },
     { to: '/security',         label: t.security || 'Security',     icon: <FiLock /> },
     { to: '/admin/settings',   label: t.settings,    icon: <FiSettings /> },
   ];
@@ -83,14 +98,14 @@ export default function Layout({ children }) {
     { to: '/owner/plans',          label: t.plans,          icon: <FiList /> },
     { to: '/owner/meter-scan',     label: t.meterScan || 'Meter Scan', icon: <FiCamera /> },
     { to: '/owner/outages',        label: t.outages || 'Outages',        icon: <FiClock /> },
-    { to: '/owner/reports',        label: t.reports || 'Reports',        icon: <FiBarChart2 /> },
+    { to: '/owner/reports',        label: t.reports, pageTitle: 'Reports & Analytics', icon: <FiBarChart2 /> },
     { to: '/notifications',        label: t.notifications || 'Notifications',  icon: <FiBell /> },
     { to: '/support',              label: t.support || 'Support',        icon: <FiMessageSquare /> },
     { to: '/security',             label: t.security || 'Security',       icon: <FiLock /> },
     { to: '/owner/settings',       label: t.settings,       icon: <FiSettings /> },
   ];
   const collectorNav = [
-    { to: '/collector', label: t.dashboard || 'Dashboard', icon: <FiHome /> },
+    { to: '/collector', label: t.dashboard, pageTitle: t.collectorDashboard, icon: <FiHome /> },
     { to: '/collector/bills', label: t.billsWallet, icon: <FiFileText /> },
     { to: '/collector/meter-scan', label: t.meterScan || 'Meter Scan', icon: <FiCamera /> },
     { to: '/notifications', label: t.notifications || 'Notifications', icon: <FiBell /> },
@@ -99,7 +114,7 @@ export default function Layout({ children }) {
     { to: '/collector/settings', label: t.settings, icon: <FiSettings /> },
   ];
   const subscriberNav = [
-    { to: '/subscriber', label: t.dashboard || 'Dashboard', icon: <FiHome /> },
+    { to: '/subscriber', label: t.dashboard, pageTitle: t.subscriberDashboard, icon: <FiHome /> },
     { to: '/subscriber/bills', label: t.billsInvoices || 'Bills & Invoices', icon: <FiFileText /> },
     { to: '/subscriber/consumption', label: t.consumption || 'Consumption', icon: <FiBarChart2 /> },
     { to: '/subscriber/payments', label: t.payments || 'Payments', icon: <FiCreditCard /> },
@@ -115,6 +130,8 @@ export default function Layout({ children }) {
             : user?.role === 'collector' ? collectorNav
             : subscriberNav;
   const platformName = String(user?.platform_name || '').trim() || t.appName;
+  const page = nav.find(item => matchPath(item.to, location.pathname));
+  const pageTitle = page?.pageTitle || page?.label || platformName;
 
   const rootPaths = ['/admin', '/owner', '/collector', '/subscriber'];
 
@@ -130,7 +147,7 @@ export default function Layout({ children }) {
   ].filter(Boolean).join(' ');
 
   return (
-    <div>
+    <div className={isSidebarCollapsed ? 'layout-shell sidebar-collapsed' : 'layout-shell'}>
       <a className="skip-link" href="#main-content">{t.skipToContent || 'Skip to main content'}</a>
       <div
         className={`sidebar-overlay${mobileOpen ? ' visible' : ''}`}
@@ -138,7 +155,22 @@ export default function Layout({ children }) {
         aria-hidden="true"
       />
 
-      <div className={sidebarClass} role="navigation" aria-label="Main navigation">
+      <button
+        ref={sidebarToggle}
+        type="button"
+        className="icon-btn sidebar-toggle"
+        onClick={() => {
+          if (isMobileViewport) setMobileOpen(open => !open);
+          else setCollapsed(value => !value);
+        }}
+        aria-label={sidebarExpanded ? t.collapseNavigation : t.expandNavigation}
+        aria-expanded={sidebarExpanded}
+        aria-controls="portal-navigation"
+      >
+        <Chevron aria-hidden="true" />
+      </button>
+
+      <div id="portal-navigation" className={sidebarClass} role="navigation" aria-label="Main navigation">
         <div className="sidebar-logo">
           <div className="sidebar-logo-icon"><FiZap /></div>
           {!isSidebarCollapsed && <span className="sidebar-logo-text">{platformName}</span>}
@@ -150,7 +182,9 @@ export default function Layout({ children }) {
               key={item.to}
               to={item.to}
               end={rootPaths.includes(item.to)}
+              onClick={() => setMobileOpen(false)}
               title={isSidebarCollapsed ? item.label : undefined}
+              aria-label={isSidebarCollapsed ? item.label : undefined}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
               {!isSidebarCollapsed && <span className="d-flex align-items-center gap-2">{item.label}{item.to === '/notifications' && unreadNotifications > 0 && <span className="badge rounded-pill text-bg-danger">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}</span>}
@@ -169,16 +203,7 @@ export default function Layout({ children }) {
       <div className={`main-wrapper${isSidebarCollapsed ? ' collapsed' : ''}`}>
         <header className="topbar">
           <div className="topbar-left">
-            <button
-              className="icon-btn"
-              onClick={() => {
-                if (isMobileViewport) setMobileOpen(o => !o);
-                else setCollapsed(c => !c);
-              }}
-              aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-            >
-              {mobileOpen ? <FiX /> : <FiMenu />}
-            </button>
+            <h1 className="topbar-title"><UiText>{pageTitle}</UiText></h1>
           </div>
 
           <div className="topbar-right">

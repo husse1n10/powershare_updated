@@ -34,20 +34,31 @@ async function createBill(d,{carryFromBillId=null}={}){
   });
   return getBill(billId);
 }
-async function recordPaymentAndUpdateBill({bill,payment,collectorId=null,recordedBy}){
+async function recordPaymentAndUpdateBill({bill,payment,collectorId=null,recordedBy,checkoutId=null}){
   return transaction(async conn=>{
+    if(checkoutId){
+      const [[checkout]]=await conn.execute('SELECT status,payment_id FROM stripe_checkouts WHERE id=? FOR UPDATE',[checkoutId]);
+      if(checkout.status==='paid')return {status:'paid',paymentId:checkout.payment_id,created:false};
+      if(!['open','expired'].includes(checkout.status))return {status:checkout.status,paymentId:null,created:false};
+    }
     // Optimistic concurrency check: only update if no other payment changed the
     // bill after the BLL calculated this payment. This prevents double payment
     // when two collectors/devices submit at the same time.
     const [ur]=await conn.execute(`UPDATE bills SET amount_received_lbp=?,amount_received_usd=?,remaining_balance_lbp=?,remaining_balance_usd=?,status=?,paid_at=IF(?='paid',NOW(),paid_at)
-      WHERE id=? AND status IN ('unpaid','partially_paid') AND amount_received_lbp=? AND amount_received_usd=?`,
-      [payment.amountReceivedLbp,payment.amountReceivedUsd,payment.remainingBalanceLbp,payment.remainingBalanceUsd,payment.status,payment.status,bill.id,Number(bill.amount_received_lbp||0),Number(bill.amount_received_usd||0)]);
+      WHERE id=? AND status IN ('unpaid','partially_paid') AND amount_received_lbp=? AND amount_received_usd=?
+        AND amount_due_lbp=? AND amount_due_usd=? AND usd_lbp_rate=?`,
+      [payment.amountReceivedLbp,payment.amountReceivedUsd,payment.remainingBalanceLbp,payment.remainingBalanceUsd,payment.status,payment.status,bill.id,
+        Number(bill.amount_received_lbp||0),Number(bill.amount_received_usd||0),bill.amount_due_lbp,bill.amount_due_usd,bill.usd_lbp_rate]);
     if(ur.affectedRows!==1){const e=new Error('Bill changed while payment was being processed');e.code='PAYMENT_CONFLICT';throw e;}
     const [pr]=await conn.execute(`INSERT INTO payments(bill_id,subscriber_id,owner_id,collector_id,amount_usd,amount_lbp,usd_lbp_rate,payment_method,transaction_reference,status,recorded_by,notes) VALUES (?,?,?,?,?,?,?,?,?,'completed',?,?)`,
       [bill.id,bill.subscriber_id,bill.owner_id,collectorId,payment.paymentAmountUsd,payment.paymentAmountLbp,bill.usd_lbp_rate,payment.payment_method||'cash',payment.transaction_reference||null,recordedBy,payment.notes||null]);
     if(collectorId){
       await conn.execute(`INSERT INTO collector_ledger(collector_id,owner_id,tx_type,amount_lbp,bill_id,payment_id,created_by,note) VALUES (?,?,'bill_collection',?,?,?,?,?)`,
         [collectorId,bill.owner_id,payment.paymentAmountLbp,bill.id,pr.insertId,recordedBy,`Payment ${pr.insertId}`]);
+    }
+    if(checkoutId){
+      await conn.execute("UPDATE stripe_checkouts SET status='paid',payment_id=? WHERE id=?",[pr.insertId,checkoutId]);
+      return {status:'paid',paymentId:pr.insertId,created:true};
     }
     return pr.insertId;
   });

@@ -10,5 +10,5 @@ async function generators(req,res){res.json(await service.listGenerators());}
 async function settings(req,res){res.json(await service.settings());}
 async function updateSetting(req,res){res.json(await service.updateSetting(req.params.key,req.body.value,req));}
 async function report(req,res){res.json(await service.reportSummary(req.query));}
-async function audit(req,res){res.json(await service.listAudit({limit:req.query.limit||200}));}
+async function audit(req,res){res.json(await service.listAudit({limit:req.query.limit,search:req.query.search}));}
 module.exports={dashboard,listUsers,createUser,updateUser,deleteUser,confirmPlatformFee,generators,settings,updateSetting,report,audit};

@@ -137,6 +137,7 @@ export default function MeterScanPage({ scope = 'owner' }) {
     setScanResult(null);
     setSelectedSubscriber(null);
     setPreviousReading(null);
+    setForm((current) => ({ ...current, reading_value: '' }));
     setForm(emptyReadingForm());
     setPreviewUrl('');
   }, []);
@@ -160,14 +161,19 @@ export default function MeterScanPage({ scope = 'owner' }) {
       setPreviousReading(toFiniteNumber(data?.previous_value));
       setForm((current) => ({
         ...current,
-        reading_value: data?.reading_value != null ? String(data.reading_value) : current.reading_value,
+        reading_value: data?.reading_value != null ? String(data.reading_value) : '',
       }));
       const messageTemplate = t.matchedMeterAndReading || 'Matched meter {meter} and detected reading {reading}.';
+      const hasReading = data?.subscriber && data?.reading_value != null;
+      const lowConfidence = hasReading && data.confidence != null && data.confidence < 60;
       setMsg({
-        type: data?.subscriber && data?.reading_value != null ? 'success' : 'warning',
-        text: data?.subscriber && data?.reading_value != null ? messageTemplate
+        type: hasReading && !lowConfidence ? 'success' : 'warning',
+        text: lowConfidence ? t.meterScanCheckSuggestion : hasReading ? messageTemplate
           .replace('{meter}', data?.meter_number || '-')
-          .replace('{reading}', data?.reading_value ?? '-') : (t.meterScanMismatchHelp || 'Could not match this meter photo.'),
+          .replace('{reading}', data?.reading_value ?? '-')
+          : data?.ocr?.ambiguous ? t.meterScanMultipleCounters
+            : data?.subscriber ? t.meterScanEnterWhole
+              : (t.meterScanMismatchHelp || 'Could not match this meter photo.'),
       });
     } catch (err) {
       const data = normalizeMeterScan(err.response?.data);
@@ -241,8 +247,8 @@ export default function MeterScanPage({ scope = 'owner' }) {
     }
 
     const readingValue = toFiniteNumber(form.reading_value);
-    if (!Number.isFinite(readingValue) || readingValue < 0) {
-      setMsg({ type: 'danger', text: t.newMeterReading || 'New meter reading' });
+    if (!Number.isSafeInteger(readingValue) || readingValue < 0) {
+      setMsg({ type: 'danger', text: t.meterScanEnterWhole });
       return;
     }
 
@@ -411,6 +417,7 @@ export default function MeterScanPage({ scope = 'owner' }) {
                     render: (
                       <input
                         type="number"
+                        aria-label={t.newReading || 'New Reading'}
                         className="form-control form-control-sm"
                         value={form.reading_value}
                         onChange={(event) => setForm((current) => ({
@@ -418,7 +425,7 @@ export default function MeterScanPage({ scope = 'owner' }) {
                           reading_value: event.target.value,
                         }))}
                         min={0}
-                        step={0.01}
+                        step={1}
                         style={{
                           width: '100%',
                           maxWidth: 180,

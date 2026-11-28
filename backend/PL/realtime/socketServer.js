@@ -8,7 +8,11 @@ const notificationService=require('../../BLL/services/notificationService');
 function attachSocketServer(httpServer,{origin}={}){
   const io=new Server(httpServer,{cors:{origin:origin||'http://localhost:3000',credentials:true}});
   io.use(async(socket,next)=>{
-    try{socket.user=await tokenAuth.authenticateAccessToken(socket.handshake.auth?.token);next();}
+    try{
+      socket.user=await tokenAuth.authenticateAccessToken(socket.handshake.auth?.token);
+      if(socket.user.role==='admin')return next(new Error('unauthorized'));
+      next();
+    }
     catch(_){next(new Error('unauthorized'));}
   });
   io.on('connection',socket=>{socket.join(`user:${socket.user.id}`);});

@@ -391,7 +391,7 @@ export default function OwnerSubscribers() {
                 <input className="form-control" value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))} required autoFocus />
               </div>
               <div className="col-12 col-sm-6">
-                <PhoneField value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))} />
+                <PhoneField value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.locationAddress} *</label>
@@ -520,7 +520,7 @@ export default function OwnerSubscribers() {
                 <input className="form-control" value={editForm.full_name} onChange={e=>setEditForm(f=>({...f,full_name:e.target.value}))} required autoFocus />
               </div>
               <div className="col-12 col-sm-6">
-                <PhoneField value={editForm.phone} onChange={e=>setEditForm(f=>({...f,phone:e.target.value}))} />
+                <PhoneField value={editForm.phone} onValueChange={phone => setEditForm(f => ({ ...f, phone }))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.locationAddress} *</label>

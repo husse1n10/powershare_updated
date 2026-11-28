@@ -79,7 +79,7 @@ test('QA-LIVE-SEC-004 collector assigned to one generator cannot reach subscribe
 
 test('QA-LIVE-SEC-005 subscriber sees only own invoices, payments and generator outages',async()=>{
   assert.equal((await ctx.call('GET',`/api/subscriber/bills/${b.bill.id}`,{token:a.acct.token})).status,404);
-  assert.equal((await ctx.call('POST',`/api/subscriber/bills/${b.bill.id}/simulated-payment`,{token:a.acct.token,body:{amount_lbp:1000}})).status,404);
+  assert.equal((await ctx.call('POST',`/api/subscriber/bills/${b.bill.id}/stripe-checkout`,{token:a.acct.token,body:{}})).status,404);
   assert.deepEqual(h.expectStatus(await ctx.call('GET','/api/subscriber/bills',{token:a.acct.token}),200).map(x=>x.id),[a.bill.id]);
   assert.deepEqual(h.expectStatus(await ctx.call('GET','/api/subscriber/payments',{token:a.acct.token}),200),[]);
   assert.deepEqual(h.expectStatus(await ctx.call('GET','/api/subscriber/outages',{token:a.acct.token}),200).map(x=>x.notes),['Outage isa']);

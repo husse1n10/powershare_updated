@@ -51,7 +51,7 @@ The PL does not access the DAL directly. `npm run check` enforces this dependenc
 - Real-time in-app notifications with authenticated Socket.IO delivery, unread badges, and support tickets
 - Period reports with printing and CSV export. Admin reports show operational counts and per-subscriber platform fees. Owner reports cover generator billing, collector performance and outstanding accounts.
 - Responsive desktop/mobile UI and RTL direction support
-- Simulated online-payment flow for QA/demo use
+- Stripe test Checkout for subscriber invoice balances
 
 ## Quality Assurance
 
@@ -185,7 +185,9 @@ Use `backend/.env.example` as the reference. Important values include:
 - `FRONTEND_ORIGIN`
 - `UPLOAD_DIR` (meter photos; never served publicly)
 - `DEFAULT_USD_LBP_RATE`
-- `OCR_TIMEOUT_MS` (optional, default 45000). The English OCR model is bundled (`@tesseract.js-data/eng`), so OCR needs no internet access.
+- `AZURE_OCR_ENDPOINT` and `AZURE_OCR_KEY` enable Azure Image Analysis Read for meter photos. Without them, PowerShare uses the bundled offline OCR model (`OCR_TIMEOUT_MS` defaults to 45000). For the mechanical meters shown in the app's scan flow, confirm the serial printed after `No.` and the suggested whole kWh before saving.
+- `STRIPE_SECRET_KEY` enables test-mode Stripe Checkout for the full remaining USD balance. Use `STRIPE_PUBLIC_BASE_URL` when the browser's app origin differs from `FRONTEND_ORIGIN`.
+- For payment confirmation even if the subscriber closes Checkout, send Stripe test events `checkout.session.completed` and `checkout.session.expired` to `/api/stripe/webhook` and set `STRIPE_WEBHOOK_SECRET` to the webhook signing secret. Apply `npm run db:migrate` to an existing database before using Checkout.
 
 ## QA Exit Criteria
 

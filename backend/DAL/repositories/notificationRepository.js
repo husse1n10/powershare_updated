@@ -1,14 +1,11 @@
 'use strict';
 const {query,queryOne}=require('../database/connection');
-const adminVisibleNotifications = " AND type <> 'support' AND (action_url IS NULL OR action_url <> '/admin/applications')";
 async function create(userId,type,title,message,actionUrl=null){const r=await query('INSERT INTO notifications(user_id,type,title,message,action_url) VALUES (?,?,?,?,?)',[userId,type,title,message,actionUrl]);return queryOne('SELECT * FROM notifications WHERE id=?',[r.insertId]);}
-async function list(userId,limit=50,role){
-  const filter=role==='admin'?adminVisibleNotifications:'';
-  return query(`SELECT * FROM notifications WHERE user_id=?${filter} ORDER BY created_at DESC LIMIT ?`,[userId,Number(limit)]);
+async function list(userId,limit=50){
+  return query('SELECT * FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT ?',[userId,Number(limit)]);
 }
-async function unreadCount(userId,role){
-  const filter=role==='admin'?adminVisibleNotifications:'';
-  const r=await queryOne(`SELECT COUNT(*) count FROM notifications WHERE user_id=? AND is_read=0${filter}`,[userId]);
+async function unreadCount(userId){
+  const r=await queryOne('SELECT COUNT(*) count FROM notifications WHERE user_id=? AND is_read=0',[userId]);
   return Number(r?.count||0);
 }
 async function markRead(userId,id){await query('UPDATE notifications SET is_read=1,read_at=NOW() WHERE id=? AND user_id=?',[id,userId]);return queryOne('SELECT * FROM notifications WHERE id=? AND user_id=?',[id,userId]);}

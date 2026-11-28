@@ -167,6 +167,10 @@ export default function OwnerSettings() {
     if (saving) return;
     await saveSettings('');
   };
+  const savePhoneSection = (section, phoneField) => event => {
+    const input = event.currentTarget.form.elements.namedItem(phoneField);
+    if (input.reportValidity()) saveSettings(section);
+  };
   const applyLabel = t.saveChanges || t.save;
   const savingLabel = 'Saving...';
   const previewBase = 2191320;
@@ -188,7 +192,7 @@ export default function OwnerSettings() {
       {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}>{msg.text}<button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
 
       <form onSubmit={handleSubmit}>
-        <SectionCard icon={<FiUser />} title={t.personalInfo} onApply={() => saveSettings('personal')} applying={saving && savingSection === 'personal'} disabled={saving} applyLabel={applyLabel} savingLabel={savingLabel}>
+        <SectionCard icon={<FiUser />} title={t.personalInfo} onApply={savePhoneSection('personal', 'phone')} applying={saving && savingSection === 'personal'} disabled={saving} applyLabel={applyLabel} savingLabel={savingLabel}>
           <div className="row g-3">
             <div className="col-md-4">
               <label className="form-label">{t.fullName} *</label>
@@ -199,7 +203,7 @@ export default function OwnerSettings() {
               <input className="form-control" name="username" value={form.username || ''} onChange={handleChange} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
             </div>
             <div className="col-md-4">
-              <PhoneField value={form.phone || ''} onChange={handleChange} />
+              <PhoneField value={form.phone || ''} onValueChange={phone => setForm(f => ({ ...f, phone }))} />
             </div>
             <div className="col-md-4">
               <label className="form-label">{t.password || 'Password'}</label>
@@ -208,7 +212,7 @@ export default function OwnerSettings() {
           </div>
         </SectionCard>
 
-        <SectionCard icon={<FiBriefcase />} title={t.businessInfo} onApply={() => saveSettings('business')} applying={saving && savingSection === 'business'} disabled={saving} applyLabel={applyLabel} savingLabel={savingLabel}>
+        <SectionCard icon={<FiBriefcase />} title={t.businessInfo} onApply={savePhoneSection('business', 'phone2')} applying={saving && savingSection === 'business'} disabled={saving} applyLabel={applyLabel} savingLabel={savingLabel}>
           <div className="row g-3">
             <div className="col-md-6">
               <label className="form-label">{t.companyName}</label>
@@ -239,7 +243,7 @@ export default function OwnerSettings() {
               <input className="form-control" name="registry_number" value={form.registry_number || ''} onChange={handleChange} />
             </div>
             <div className="col-md-4">
-              <PhoneField name="phone2" label={t.phone2} value={form.phone2 || ''} onChange={handleChange} />
+              <PhoneField name="phone2" label={t.phone2} value={form.phone2 || ''} onValueChange={phone2 => setForm(f => ({ ...f, phone2 }))} />
             </div>
           </div>
         </SectionCard>

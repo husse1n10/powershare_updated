@@ -2,7 +2,7 @@ import UiText from "../Shared/UiText";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { FiBarChart2, FiDownload, FiPrinter, FiRefreshCw } from 'react-icons/fi';
+import { FiBarChart2, FiDownload, FiPrinter } from 'react-icons/fi';
 const now = new Date();
 const money = n => Number(n || 0).toLocaleString(undefined, {
   maximumFractionDigits: 2
@@ -59,7 +59,6 @@ export default function ReportsPage() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
-  const [refreshCount, setRefreshCount] = useState(0);
   const url = isAdmin ? '/admin/reports/summary' : '/owner/reports/summary';
   const load = useCallback(async signal => {
     setLoading(true);
@@ -80,7 +79,7 @@ export default function ReportsPage() {
     const request = new AbortController();
     load(request.signal);
     return () => request.abort();
-  }, [load, refreshCount]);
+  }, [load]);
   const cards = useMemo(() => {
     if (!data) return [];
     if (isAdmin) {
@@ -104,9 +103,9 @@ export default function ReportsPage() {
     label: l,
     value: Number(v || 0)
   })) : [], [data]);
-  const paymentMethods = useMemo(() => (data?.payment_methods || []).map(r => ({
+  const paymentMethods = useMemo(() => isAdmin ? [] : (data?.payment_methods || []).map(r => ({
     label: label(r.payment_method),
-    value: isAdmin ? r.payments_count : `${r.payments_count} / ${money(r.collected_lbp)} LBP`
+    value: `${r.payments_count} / ${money(r.collected_lbp)} LBP`
   })), [data, isAdmin]);
   const exportReport = () => {
     if (!data) return;
@@ -124,7 +123,7 @@ export default function ReportsPage() {
   return <div className="report-page">
     <div className="page-header">
       <div>
-        <h4 className="page-title"><FiBarChart2 /><UiText> Reports & Analytics</UiText></h4>
+        <h1 className="page-title report-print-title"><FiBarChart2 /><UiText> Reports & Analytics</UiText></h1>
         <div className="text-muted"><UiText>Report period: </UiText>{period.month}/{period.year}</div>
       </div>
       <div className="d-flex gap-2 no-print">
@@ -132,17 +131,20 @@ export default function ReportsPage() {
         <button className="btn btn-outline-primary" onClick={() => window.print()} disabled={!reportReady}><FiPrinter /><UiText> Print</UiText></button>
       </div>
     </div>
-    <div className="table-card p-3 mb-3 no-print"><div className="row g-2 align-items-end"><div className="col-sm-4 col-lg-2"><label className="form-label" htmlFor="report-month"><UiText>Month</UiText></label><select id="report-month" className="form-select" value={period.month} onChange={e => setPeriod({
-            ...period,
-            month: Number(e.target.value)
-          })}>{Array.from({
-              length: 12
-            }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2026, i, 1).toLocaleString(undefined, {
-                month: 'long'
-              })}</option>)}</select></div><div className="col-sm-4 col-lg-2"><label className="form-label" htmlFor="report-year"><UiText>Year</UiText></label><input id="report-year" type="number" min="2020" max="2200" className="form-control" value={period.year} onChange={e => setPeriod({
-            ...period,
-            year: Number(e.target.value)
-          })} /></div><div className="col-sm-4 col-lg-2"><button className="btn btn-primary w-100" onClick={() => setRefreshCount(count => count + 1)} disabled={loading}><FiRefreshCw /><UiText> Refresh</UiText></button></div></div></div>
+    <div className="table-card p-3 mb-3 no-print">
+      <div className="row g-2">
+        <div className="col-6 col-sm-4 col-lg-2">
+          <label className="form-label" htmlFor="report-month"><UiText>Month</UiText></label>
+          <select id="report-month" className="form-select" value={period.month} onChange={e => setPeriod({ ...period, month: Number(e.target.value) })}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2026, i, 1).toLocaleString(undefined, { month: 'long' })}</option>)}
+          </select>
+        </div>
+        <div className="col-6 col-sm-4 col-lg-2">
+          <label className="form-label" htmlFor="report-year"><UiText>Year</UiText></label>
+          <input id="report-year" type="number" min="2020" max="2200" className="form-control" value={period.year} onChange={e => setPeriod({ ...period, year: Number(e.target.value) })} />
+        </div>
+      </div>
+    </div>
     {err && <div className="alert alert-danger">{err}</div>}
     {loading ? <div className="spinner-border no-print" /> : reportReady && <>
       <div className="row g-3 mb-4 report-metrics">{cards.map(([k, v]) => <MetricCard key={k} title={k} value={v} />)}</div>
@@ -166,8 +168,21 @@ export default function ReportsPage() {
       </div> : <div className="table-card mb-3"><div className="p-3"><h6 className="mb-0"><UiText>Generator Performance</UiText></h6></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th><UiText>Generator</UiText></th><th><UiText>Location</UiText></th><th><UiText>Subscribers</UiText></th><th><UiText>Bills</UiText></th><th><UiText>Consumption</UiText></th><th><UiText>Current Charges</UiText></th><th><UiText>Outstanding</UiText></th></tr></thead><tbody>{generators.map(r => <tr key={r.id}><td><b>{r.name}</b></td><td>{r.location_name}</td><td>{r.active_subscribers}</td><td>{r.bills_generated}</td><td>{money(r.consumption_kwh)}<UiText> kWh</UiText></td><td>{money(r.current_charges_lbp)}<UiText> LBP</UiText></td><td>{money(r.outstanding_lbp)}<UiText> LBP</UiText></td></tr>)}{!generators.length && <tr><td colSpan="7" className="text-center text-muted p-4"><UiText>No data for this period.</UiText></td></tr>}</tbody></table></div></div>}
 
       <div className="row g-3 mb-3">
-        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Billing Status</UiText></b></div><CountRows rows={billingStatus} /></div></div>
-        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Payment Methods</UiText></b><div className="text-muted small"><UiText>{isAdmin ? 'Transactions' : 'Transactions / amount collected'}</UiText></div></div><CountRows rows={paymentMethods} /></div></div>
+        <div className={isAdmin ? 'col-12' : 'col-lg-6'}>
+          <div className="table-card h-100">
+            <div className="p-3 border-bottom"><b><UiText>Billing Status</UiText></b></div>
+            <CountRows rows={billingStatus} />
+          </div>
+        </div>
+        {!isAdmin && <div className="col-lg-6">
+          <div className="table-card h-100">
+            <div className="p-3 border-bottom">
+              <b><UiText>Payment Methods</UiText></b>
+              <div className="text-muted small"><UiText>Transactions / amount collected</UiText></div>
+            </div>
+            <CountRows rows={paymentMethods} />
+          </div>
+        </div>}
       </div>
 
       {!isAdmin && <>

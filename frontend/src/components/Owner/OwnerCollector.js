@@ -482,10 +482,7 @@ export default function OwnerCollector() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
                   </div>
                   <div className="col-12 col-lg-2">
-                    <PhoneField value={form.phone} onChange={e => setForm(f => ({
-                ...f,
-                phone: e.target.value
-              }))} />
+                    <PhoneField value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} />
                   </div>
                   <div className="col-12 col-lg-2">
                     <label className="form-label">{t.password} *</label>
@@ -649,10 +646,7 @@ export default function OwnerCollector() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-12">
-                <PhoneField value={editForm.phone} onChange={e => setEditForm(f => ({
-                ...f,
-                phone: e.target.value
-              }))} />
+                <PhoneField value={editForm.phone} onValueChange={phone => setEditForm(f => ({ ...f, phone }))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.password}</label>

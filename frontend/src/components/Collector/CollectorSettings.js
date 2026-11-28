@@ -139,7 +139,7 @@ export default function CollectorSettings() {
                 <input className="form-control" name="username" value={form.username} onChange={handleChange} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-md-4">
-                <PhoneField value={form.phone} onChange={handleChange} />
+                <PhoneField value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} />
               </div>
               <div className="col-md-4">
                 <label className="form-label">{t.password || 'Password'}</label>

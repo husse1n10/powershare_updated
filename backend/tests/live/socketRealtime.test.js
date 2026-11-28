@@ -20,8 +20,9 @@ function connect(token){
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-test('QA-LIVE-RT-001 unauthenticated and forged socket connections are refused',async()=>{
+test('QA-LIVE-RT-001 unauthenticated, forged and admin notification socket connections are refused',async()=>{
   await assert.rejects(connect(undefined),/unauthorized/);
+  await assert.rejects(connect(ctx.adminToken),/unauthorized/);
   await assert.rejects(connect(jwt.sign({sub:SA.userId,role:'subscriber',type:'access',ver:1},'attacker-secret')),/unauthorized/);
   await assert.rejects(connect(jwt.sign({sub:SA.userId,role:'subscriber',type:'refresh',ver:1},process.env.JWT_SECRET)),/unauthorized/);
 });

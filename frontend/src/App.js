@@ -136,7 +136,7 @@ export default function App() {
               <Route path="/subscriber/outages" element={<ProtectedPage roles={['subscriber']}><SubscriberOutages /></ProtectedPage>} />
               <Route path="/subscriber/settings" element={<ProtectedPage roles={['subscriber']}><SubscriberSettings /></ProtectedPage>} />
 
-              <Route path="/notifications" element={<ProtectedPage roles={['admin','owner','collector','subscriber']}><NotificationsPage /></ProtectedPage>} />
+              <Route path="/notifications" element={<ProtectedPage roles={['owner','collector','subscriber']}><NotificationsPage /></ProtectedPage>} />
               <Route path="/support" element={<ProtectedPage roles={['owner','collector','subscriber']}><SupportPage /></ProtectedPage>} />
               <Route path="/security" element={<ProtectedPage roles={['admin','owner','collector','subscriber']}><SecurityPage /></ProtectedPage>} />
               <Route path="*" element={<Navigate to="/login" replace />} />

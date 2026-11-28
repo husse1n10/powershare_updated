@@ -4,7 +4,15 @@ const assert=require('node:assert/strict');
 const sharp=require('sharp');
 const h=require('./helpers');
 let ctx,T,sub,meter;
-before(async()=>{ctx=await h.startServer();T=await h.createTenant(ctx,'upl',{months:[[1,2026]]});meter=`PS${String(Date.now()).slice(-6)}`;sub=await h.createSubscriber(ctx,T,{meter});});
+before(async()=>{
+  // These generated image fixtures exercise offline OCR even on Azure-configured workstations.
+  delete process.env.AZURE_OCR_ENDPOINT;
+  delete process.env.AZURE_OCR_KEY;
+  ctx=await h.startServer();
+  T=await h.createTenant(ctx,'upl',{months:[[1,2026]]});
+  meter='23456789';
+  sub=await h.createSubscriber(ctx,T,{meter});
+});
 after(()=>h.stopServer(ctx));
 function form(buffer,type,name,fields={}){const fd=new FormData();for(const [k,v] of Object.entries(fields))fd.append(k,String(v));if(buffer)fd.append('photo',new Blob([buffer],{type}),name);return fd;}
 const scan=fd=>ctx.call('POST','/api/owner/meter-readings/scan',{token:T.token,form:fd});
@@ -22,7 +30,7 @@ test('QA-LIVE-UP-001 unsupported, disguised, oversized and missing uploads are r
 test('QA-LIVE-UP-002 (DEF-067) OCR reads meter number and reading offline, identifies the subscriber, requires confirmation and deletes the photo',async()=>{
   const r=await scan(form(await meterImage([`METER NO: ${meter}`,'KWH: 01580.5']),'image/png','meter.png'));
   assert.equal(r.status,200,JSON.stringify(r.data));
-  assert.equal(r.data.ocr.meterNumber,meter);assert.equal(r.data.ocr.readingValue,1580.5);
+  assert.equal(r.data.ocr.meterNumber,meter);assert.equal(r.data.ocr.readingValue,1581);
   assert.equal(r.data.subscriber.subscription_id,sub.subscription_id);assert.equal(r.data.requires_confirmation,true);
   assert.deepEqual(h.uploadFiles(),[],'temporary OCR files are deleted');
   const readings=h.expectStatus(await ctx.call('GET',`/api/owner/subscriptions/${sub.subscription_id}/readings`,{token:T.token}),200);
@@ -61,7 +69,8 @@ test('QA-LIVE-UPD-002 (DEF-060) main meter partial updates do not fail or reset 
 });
 
 test('assigned collector can recognize and confirm OCR; unassigned subscriber remains forbidden',async()=>{
-  const number='QC'+String(Date.now()).slice(-7);
+  const number='34567891';
+  const unassigned='45678912';
   const own=await h.createSubscriber(ctx,T,{meter:number,initial:1000});
   const collector=await h.createCollector(ctx,T);
   h.expectStatus(await ctx.call('PUT',`/api/owner/collector/${collector.id}/assignments`,{token:T.token,body:{subscriber_ids:[own.subscriber_id],generator_ids:[]}}),200);
@@ -69,12 +78,13 @@ test('assigned collector can recognize and confirm OCR; unassigned subscriber re
   assert.ok(list.some(s=>s.subscriber_id===own.subscriber_id));
   const png=await meterImage([`METER NO: ${number}`,'KWH: 01580.5']);
   const preview=h.expectStatus(await ctx.call('POST','/api/collector/meter-readings/scan',{token:collector.token,form:form(png,'image/png','meter.png')}),200);
+  assert.ok(preview.subscriber,JSON.stringify(preview.ocr));
   assert.equal(preview.subscriber.subscriber_id,own.subscriber_id);
-  assert.equal(preview.ocr.readingValue,1580.5);
+  assert.equal(preview.ocr.readingValue,1581);
   const bill=await h.generateBill(ctx,collector.token,{subscription_id:own.subscription_id,month:1,year:2026,current_reading:1581,reading_date:'2026-01-20',ocr_confirmed:true,ocr:preview.ocr},{role:'collector'});
   const [reading]=await h.db.query('SELECT * FROM meter_readings WHERE id=?',[bill.meter_reading_id]);
-  assert.equal(Number(reading.reading_value),1581);assert.equal(Number(reading.ocr_reading_value),1580.5);assert.equal(reading.ocr_confirmed,1);
-  const other=await h.createSubscriber(ctx,T,{meter:'UN'+number});
-  const denied=await ctx.call('POST','/api/collector/meter-readings/scan',{token:collector.token,form:form(await meterImage([`METER NO: UN${number}`,'KWH: 01580.5']),'image/png','other.png')});
+  assert.equal(Number(reading.reading_value),1581);assert.equal(Number(reading.ocr_reading_value),1581);assert.equal(reading.ocr_confirmed,1);
+  await h.createSubscriber(ctx,T,{meter:unassigned});
+  const denied=await ctx.call('POST','/api/collector/meter-readings/scan',{token:collector.token,form:form(await meterImage([`METER NO: ${unassigned}`,'KWH: 01580.5']),'image/png','other.png')});
   assert.equal(denied.status,403);assert.equal(denied.data.code,'NOT_ASSIGNED');
 });

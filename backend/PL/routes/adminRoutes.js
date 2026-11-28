@@ -43,5 +43,8 @@ r.put('/settings/:key',[
   body('value').exists().custom(v=>String(v).length<=500),
 ],validate,h(c.updateSetting));
 r.get('/reports/summary',[query('month').optional().isInt({min:1,max:12}),query('year').optional().isInt({min:2020,max:2200})],validate,h(c.report));
-r.get('/audit-logs',[query('limit').optional().isInt({min:1,max:1000})],validate,h(c.audit));
+r.get('/audit-logs',[
+  query('limit').optional().isInt({min:1,max:1000}),
+  query('search').optional().isString().bail().trim().isLength({max:150}),
+],validate,h(c.audit));
 module.exports=r;

@@ -81,10 +81,7 @@ export default function SubscriberSettings() {
             })} required minLength={2} /></div><div className="mb-3"><label className="form-label">{t.email}</label><input type="email" className="form-control" value={form.email} onChange={e => setForm({
               ...form,
               email: e.target.value
-            })} /></div><div className="mb-3"><PhoneField value={form.phone} onChange={e => setForm({
-              ...form,
-              phone: e.target.value
-            })} /></div><div className="mb-3"><label className="form-label">{t.language}</label><select className="form-select" value={form.preferred_language} onChange={e => setForm({
+            })} /></div><div className="mb-3"><PhoneField value={form.phone} onValueChange={phone => setForm(f => ({ ...f, phone }))} /></div><div className="mb-3"><label className="form-label">{t.language}</label><select className="form-select" value={form.preferred_language} onChange={e => setForm({
               ...form,
               preferred_language: e.target.value
             })}><option value="en">English</option><option value="ar">العربية</option></select></div><button className="btn btn-primary">{t.save}</button></form></div><div className="col-lg-6"><form className="table-card p-3 h-100" onSubmit={change}><h6>{t.changePassword}</h6><div className="mb-3"><label className="form-label">{t.currentPassword}</label><input type="password" className="form-control" value={pw.current_password} onChange={e => setPw({

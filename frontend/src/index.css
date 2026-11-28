@@ -131,9 +131,9 @@ body {
 .sidebar.collapsed { width: var(--sidebar-collapsed); }
 
 @media (max-width: 768px) {
-  .sidebar { width: min(84vw, 260px) !important; transform: translateX(-110%); box-shadow: none; }
+  .sidebar { width: min(84vw, 260px) !important; transform: translateX(-110%); visibility: hidden; box-shadow: none; }
   [dir="rtl"] .sidebar { transform: translateX(110%); }
-  .sidebar.mobile-open { transform: translateX(0) !important; box-shadow: var(--shadow-lg); }
+  .sidebar.mobile-open { transform: translateX(0) !important; visibility: visible; box-shadow: var(--shadow-lg); }
   .sidebar-logo { padding: 0 14px; }
   .sidebar-nav { padding: 10px 8px 74px; }
 }
@@ -262,7 +262,17 @@ body {
   position: sticky; top: 0; z-index: 200;
   gap: 10px; flex-shrink: 0;
 }
-.topbar-left { display: flex; align-items: center; gap: 10px; }
+.topbar-left { flex: 1; min-width: 0; }
+.topbar-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .topbar-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .topbar-user { display: flex; align-items: center; gap: 8px; }
 .topbar-user-name {
@@ -276,6 +286,10 @@ body {
   .icon-btn { width: 30px; height: 30px; }
   .lang-toggle { height: 30px; }
   .lang-btn { padding: 0 7px; font-size: 0.68rem; }
+}
+@media (max-width: 768px) {
+  .topbar { padding-inline-start: 56px; }
+  .topbar-title { white-space: normal; overflow-wrap: anywhere; }
 }
 
 .topbar-user-avatar {
@@ -307,6 +321,32 @@ body {
 }
 .icon-btn:hover { background: var(--border); color: var(--text); }
 
+.layout-shell { --sidebar-edge: var(--sidebar-w); }
+.layout-shell.sidebar-collapsed { --sidebar-edge: var(--sidebar-collapsed); }
+.sidebar-toggle {
+  --toggle-size: 32px;
+  position: fixed;
+  top: calc((var(--topbar-h) - var(--toggle-size)) / 2);
+  inset-inline-start: calc(var(--sidebar-edge) - var(--toggle-size) / 2);
+  z-index: 301;
+  width: var(--toggle-size);
+  height: var(--toggle-size);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: inset-inline-start 0.22s ease, background var(--transition);
+}
+.sidebar-toggle:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  .sidebar-toggle { --toggle-size: 40px; inset-inline-start: 8px; }
+  .sidebar-toggle[aria-expanded="true"] {
+    inset-inline-start: calc(min(84vw, 260px) - var(--toggle-size) / 2);
+  }
+}
+
 .lang-toggle {
   display: flex; align-items: center;
   background: var(--surface3); border: 1px solid var(--border);
@@ -336,6 +376,8 @@ body {
   margin: 0; font-size: 1.1rem; font-weight: 800;
   color: var(--text); letter-spacing: -0.02em;
 }
+.report-page .report-print-title { display: none; }
+.audit-search { width: min(100%, 360px); }
 @media (max-width: 480px) {
   .page-header { flex-direction: column; align-items: flex-start; }
   .page-header > .btn, .page-header > button { width: 100%; justify-content: center; }
@@ -517,6 +559,13 @@ body {
   color: var(--text); outline: none;
 }
 .form-control::placeholder { color: var(--text-muted); }
+.input-group-text.phone-prefix {
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
 .form-control:disabled, .form-control[readonly], .form-select:disabled {
   background-color: var(--surface3);
   border-color: var(--border);
@@ -964,11 +1013,12 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 @media print {
   .no-print { display: none !important; }
   body { background: #fff; color: #000; }
-  .sidebar, .topbar, .sidebar-overlay, .skip-link { display: none !important; }
+  .sidebar, .sidebar-toggle, .topbar, .sidebar-overlay, .skip-link { display: none !important; }
   .main-wrapper, [dir="rtl"] .main-wrapper { margin: 0 !important; }
   .page-content { padding: 0; }
   .invoice-container { max-width: 100%; padding: 0; }
   .report-page .no-print { display: none !important; }
+  .report-page .report-print-title { display: block; }
   .report-page .report-metrics > * { width: 33.333333%; }
   .report-page .stat-card, .report-page tr { break-inside: avoid; }
   .report-page .stat-card { padding: 8px; box-shadow: none; }

@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useCallback} from 'react';
 import {Modal} from 'react-bootstrap';
 import {FiEye,FiCreditCard} from 'react-icons/fi';
+import {useSearchParams} from 'react-router-dom';
 import api from '../../services/api';
 import {useLang} from '../../contexts/LangContext';
 import InvoicePrint from '../Shared/InvoicePrint';
@@ -11,7 +12,11 @@ export default function SubscriberBills(){
   const {t}=useLang();
   const [bills,setBills]=useState([]);
   const [payBill,setPayBill]=useState(null);
-  const [amount,setAmount]=useState('');
+  const [openingCheckout,setOpeningCheckout]=useState(false);
+  const [confirmingCheckout,setConfirmingCheckout]=useState(false);
+  const [params,setParams]=useSearchParams();
+  const sessionId=params.get('stripe_session');
+  const checkoutCancelled=params.has('stripe_cancelled');
   const [msg,setMsg]=useState(null);
   const [loading,setLoading]=useState(true);
   const [invoice,setInvoice]=useState(null);
@@ -25,6 +30,37 @@ export default function SubscriberBills(){
 
   useEffect(()=>{load();},[load]);
 
+  const showCheckoutStatus=useCallback(async status=>{
+    if(status==='paid'){
+      await load();
+      setMsg({type:'success',text:t.stripePaymentRecorded});
+    }else{
+      const text=status==='refunded'?t.stripeRefunded:status==='expired'?t.stripeCheckoutExpired:t.stripePaymentPending;
+      setMsg({type:'warning',text});
+    }
+  },[load,t]);
+
+  const confirmCheckout=useCallback(async()=>{
+    setConfirmingCheckout(true);
+    try{
+      const {data}=await api.post('/subscriber/stripe-checkouts/confirm',{session_id:sessionId});
+      await showCheckoutStatus(data.status);
+      if(data.status!=='pending'&&data.status!=='refund_pending')setParams({}, {replace:true});
+    }catch(err){
+      setMsg({type:'danger',text:err.response?.data?.error||t.failed});
+    }finally{
+      setConfirmingCheckout(false);
+    }
+  },[sessionId,setParams,showCheckoutStatus,t.failed]);
+
+  useEffect(()=>{
+    if(sessionId)confirmCheckout();
+    else if(checkoutCancelled){
+      setMsg({type:'info',text:t.stripeCheckoutCancelled});
+      setParams({}, {replace:true});
+    }
+  },[checkoutCancelled,confirmCheckout,sessionId,setParams,t.stripeCheckoutCancelled]);
+
   const openInvoice=async billId=>{
     try{
       setInvoiceLoading(true);
@@ -36,17 +72,29 @@ export default function SubscriberBills(){
 
   const pay=async e=>{
     e.preventDefault();
+    setOpeningCheckout(true);
     try{
-      await api.post(`/subscriber/bills/${payBill.id}/simulated-payment`,{amount_usd:Number(amount)});
-      setMsg({type:'success',text:t.simulatedPaymentRecorded});
+      const {data}=await api.post(`/subscriber/bills/${payBill.id}/stripe-checkout`);
+      if(data.url){
+        window.location.assign(data.url);
+        return;
+      }
       setPayBill(null);
-      await load();
-    }catch(err){setMsg({type:'danger',text:err.response?.data?.error||t.failed});}
+      await showCheckoutStatus(data.status);
+    }catch(err){
+      setPayBill(null);
+      setMsg({type:'danger',text:err.response?.data?.error||t.failed});
+    }finally{
+      setOpeningCheckout(false);
+    }
   };
 
   return <div>
     <div className="page-header"><h4 className="page-title">{t.billsInvoices}</h4></div>
-    {msg&&<div className={`alert alert-${msg.type}`}>{msg.text}</div>}
+    {msg&&<div className={`alert alert-${msg.type}`} role="status">{msg.text}</div>}
+    {sessionId&&<button className="btn btn-outline-primary mb-3" onClick={confirmCheckout} disabled={confirmingCheckout}>
+      {confirmingCheckout?t.loading:t.checkStripePayment}
+    </button>}
     <div className="table-card">
       <div className="table-responsive"><table className="table mb-0">
         <thead><tr><th>{t.invoice}</th><th>{t.period}</th><th>{t.consumption}</th><th>{t.totalTTC}</th><th>{t.remaining}</th><th>{t.status}</th><th>{t.actions}</th></tr></thead>
@@ -61,7 +109,7 @@ export default function SubscriberBills(){
             <td><span className={statusClass(b.status)}>{b.status}</span></td>
             <td><div className="d-flex gap-2 flex-wrap">
               <button className="btn btn-sm btn-outline-primary" onClick={()=>openInvoice(b.id)} disabled={invoiceLoading}><FiEye/> {t.viewInvoice}</button>
-              {['unpaid','partially_paid'].includes(b.status)&&<button className="btn btn-sm btn-primary" onClick={()=>{setPayBill(b);setAmount(Number(b.remaining_balance_usd||0).toFixed(2));}}><FiCreditCard/> {t.simulatePayment}</button>}
+              {['unpaid','partially_paid'].includes(b.status)&&<button className="btn btn-sm btn-primary" onClick={()=>setPayBill(b)} disabled={openingCheckout||confirmingCheckout}><FiCreditCard/> {t.payByCard}</button>}
             </div></td>
           </tr>)}
           {!loading&&!bills.length&&<tr><td colSpan="7" className="text-center text-muted p-4">{t.noBillsFound}</td></tr>}
@@ -69,15 +117,17 @@ export default function SubscriberBills(){
       </table></div>
     </div>
 
-    <Modal show={!!payBill} onHide={()=>setPayBill(null)} centered>
+    <Modal show={!!payBill} onHide={()=>{if(!openingCheckout)setPayBill(null);}} centered>
       <form onSubmit={pay}>
-        <Modal.Header closeButton><Modal.Title>{t.simulatePayment}</Modal.Title></Modal.Header>
+        <Modal.Header closeButton={!openingCheckout}><Modal.Title>{t.payByCard}</Modal.Title></Modal.Header>
         <Modal.Body>
-          <div className="alert alert-warning">{t.demoPaymentWarning}</div>
-          <label className="form-label">{t.amountUsd}</label>
-          <input type="number" step="0.01" min="0.01" max={Number(payBill?.remaining_balance_usd||0)||undefined} className="form-control" value={amount} onChange={e=>setAmount(e.target.value)} required/>
+          <div className="alert alert-info">{t.stripeTestPayment}</div>
+          <div>{t.amountUsd} <strong>${Number(payBill?.remaining_balance_usd||0).toFixed(2)}</strong></div>
         </Modal.Body>
-        <Modal.Footer><button type="button" className="btn btn-secondary" onClick={()=>setPayBill(null)}>{t.cancel}</button><button className="btn btn-primary">{t.confirm}</button></Modal.Footer>
+        <Modal.Footer>
+          <button type="button" className="btn btn-secondary" disabled={openingCheckout} onClick={()=>setPayBill(null)}>{t.cancel}</button>
+          <button className="btn btn-primary" disabled={openingCheckout}>{openingCheckout?t.loading:t.continueToStripe}</button>
+        </Modal.Footer>
       </form>
     </Modal>
 

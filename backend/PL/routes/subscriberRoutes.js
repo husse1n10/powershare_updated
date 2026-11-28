@@ -21,5 +21,6 @@ r.get('/bills',h(c.bills));
 r.get('/bills/:id',[id()],validate,h(c.bill));
 r.get('/payments',h(c.payments));
 r.get('/outages',h(c.outages));
-r.post('/bills/:id/simulated-payment',[id(),body('amount_lbp').optional().isFloat({gt:0}),body('amount_usd').optional().isFloat({gt:0})],validate,h(c.simulatePayment));
+r.post('/bills/:id/stripe-checkout',[id()],validate,h(c.startStripeCheckout));
+r.post('/stripe-checkouts/confirm',[body('session_id').isString().matches(/^cs_test_[A-Za-z0-9]{1,247}$/)],validate,h(c.confirmStripeCheckout));
 module.exports=r;
