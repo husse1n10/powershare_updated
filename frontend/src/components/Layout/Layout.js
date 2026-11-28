@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import api from '../../services/api';
 import { matchPath, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -7,7 +7,7 @@ import UiText from '../Shared/UiText';
 import {
   FiHome, FiZap, FiUsers, FiFileText, FiSettings,
   FiBarChart2, FiList, FiLogOut, FiChevronLeft, FiChevronRight, FiHash, FiBookOpen,
-  FiCamera, FiBell, FiMessageSquare, FiActivity, FiClock, FiCreditCard, FiLink, FiLock,
+  FiCamera, FiBell, FiMessageSquare, FiActivity, FiClock, FiCreditCard, FiLink, FiLock, FiDollarSign,
 } from 'react-icons/fi';
 
 export default function Layout({ children }) {
@@ -16,23 +16,34 @@ export default function Layout({ children }) {
   const navigate  = useNavigate();
   const location  = useLocation();
   const sidebarToggle = useRef(null);
+  const mobileSidebarToggle = useRef(null);
   const [collapsed, setCollapsed]   = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => window.innerWidth <= 768);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
+  const closeMobileSidebar = useCallback(() => {
+    setMobileOpen(false);
+    mobileSidebarToggle.current?.focus({ preventScroll: true });
+  }, []);
+
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
+    const focusFrame = window.requestAnimationFrame(() => {
+      sidebarToggle.current?.focus({ preventScroll: true });
+    });
     const closeOnEscape = event => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
-      setMobileOpen(false);
-      sidebarToggle.current?.focus();
+      closeMobileSidebar();
     };
     window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [mobileOpen]);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      window.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileOpen, closeMobileSidebar]);
 
   useEffect(() => {
     const handler = () => {
@@ -72,14 +83,16 @@ export default function Layout({ children }) {
   }, [user?.id, user?.role, accessToken]);
 
   const isSidebarCollapsed = !isMobileViewport && collapsed;
-  const sidebarExpanded = isMobileViewport ? mobileOpen : !collapsed;
-  const pointsRight = lang === 'ar' ? sidebarExpanded : !sidebarExpanded;
-  const Chevron = pointsRight ? FiChevronRight : FiChevronLeft;
+  const sidebarExpanded = isMobileViewport ? mobileOpen : !isSidebarCollapsed;
+  const ExpandChevron = lang === 'ar' ? FiChevronLeft : FiChevronRight;
+  const CollapseChevron = lang === 'ar' ? FiChevronRight : FiChevronLeft;
+  const SidebarChevron = sidebarExpanded ? CollapseChevron : ExpandChevron;
 
   const adminNav = [
     { to: '/admin',            label: t.dashboard,   pageTitle: t.adminDashboard, icon: <FiHome /> },
     { to: '/admin/users',      label: t.users,       icon: <FiUsers /> },
     { to: '/admin/generators', label: t.generators,  icon: <FiZap /> },
+    { to: '/admin/platform-fees', label: t.platformFees, pageTitle: t.monthlyPlatformFee, mobilePageTitle: t.platformFees, icon: <FiDollarSign /> },
     { to: '/admin/reports',    label: t.reports, pageTitle: 'Reports & Analytics', icon: <FiBarChart2 /> },
     { to: '/admin/audit',      label: t.auditLog || 'Audit Log',    icon: <FiActivity /> },
     { to: '/security',         label: t.security || 'Security',     icon: <FiLock /> },
@@ -131,7 +144,7 @@ export default function Layout({ children }) {
             : subscriberNav;
   const platformName = String(user?.platform_name || '').trim() || t.appName;
   const page = nav.find(item => matchPath(item.to, location.pathname));
-  const pageTitle = page?.pageTitle || page?.label || platformName;
+  const pageTitle = (isMobileViewport && page?.mobilePageTitle) || page?.pageTitle || page?.label || platformName;
 
   const rootPaths = ['/admin', '/owner', '/collector', '/subscriber'];
 
@@ -147,33 +160,34 @@ export default function Layout({ children }) {
   ].filter(Boolean).join(' ');
 
   return (
-    <div className={isSidebarCollapsed ? 'layout-shell sidebar-collapsed' : 'layout-shell'}>
+    <div>
       <a className="skip-link" href="#main-content">{t.skipToContent || 'Skip to main content'}</a>
       <div
         className={`sidebar-overlay${mobileOpen ? ' visible' : ''}`}
-        onClick={() => setMobileOpen(false)}
+        onClick={closeMobileSidebar}
         aria-hidden="true"
       />
 
-      <button
-        ref={sidebarToggle}
-        type="button"
-        className="icon-btn sidebar-toggle"
-        onClick={() => {
-          if (isMobileViewport) setMobileOpen(open => !open);
-          else setCollapsed(value => !value);
-        }}
-        aria-label={sidebarExpanded ? t.collapseNavigation : t.expandNavigation}
-        aria-expanded={sidebarExpanded}
-        aria-controls="portal-navigation"
-      >
-        <Chevron aria-hidden="true" />
-      </button>
-
       <div id="portal-navigation" className={sidebarClass} role="navigation" aria-label="Main navigation">
-        <div className="sidebar-logo">
-          <div className="sidebar-logo-icon"><FiZap /></div>
-          {!isSidebarCollapsed && <span className="sidebar-logo-text">{platformName}</span>}
+        <div className="sidebar-header">
+          <div className="sidebar-logo">
+            <div className="sidebar-logo-icon"><FiZap /></div>
+            {!isSidebarCollapsed && <span className="sidebar-logo-text" title={platformName}>{platformName}</span>}
+          </div>
+          <button
+            ref={sidebarToggle}
+            type="button"
+            className="icon-btn sidebar-toggle"
+            onClick={() => {
+              if (isMobileViewport) closeMobileSidebar();
+              else setCollapsed(value => !value);
+            }}
+            aria-label={sidebarExpanded ? t.collapseNavigation : t.expandNavigation}
+            aria-expanded={sidebarExpanded}
+            aria-controls="portal-navigation"
+          >
+            <SidebarChevron aria-hidden="true" />
+          </button>
         </div>
 
         <nav className="sidebar-nav">
@@ -203,6 +217,18 @@ export default function Layout({ children }) {
       <div className={`main-wrapper${isSidebarCollapsed ? ' collapsed' : ''}`}>
         <header className="topbar">
           <div className="topbar-left">
+            <button
+              ref={mobileSidebarToggle}
+              type="button"
+              className="icon-btn mobile-sidebar-toggle"
+              onClick={() => setMobileOpen(true)}
+              aria-label={t.expandNavigation}
+              aria-expanded={mobileOpen}
+              aria-controls="portal-navigation"
+              tabIndex={mobileOpen ? -1 : undefined}
+            >
+              <ExpandChevron aria-hidden="true" />
+            </button>
             <h1 className="topbar-title"><UiText>{pageTitle}</UiText></h1>
           </div>
 

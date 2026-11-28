@@ -13,6 +13,7 @@ const id=(name='id')=>param(name).isInt({min:1});
 const period=[query('month').optional().isInt({min:1,max:12}),query('year').optional().isInt({min:2020,max:2200})];
 
 r.get('/dashboard',period,validate,h(c.dashboard));
+r.get('/platform-fees',period,validate,h(c.platformFees));
 r.get('/users',[
   query('role').optional().isIn(['admin','owner','collector','subscriber']),
   query('search').optional().trim().isLength({max:150}),

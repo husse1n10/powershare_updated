@@ -4,83 +4,33 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Modal } from 'react-bootstrap';
 import api from '../../services/api';
 import { useLang } from '../../contexts/LangContext';
-import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { MONTHS_EN, MONTHS_AR } from '../../i18n';
-import { getCurrentMonthYearUtcPlus2, formatDateTimeUtcPlus2 } from '../../utils/timezone';
+import { getCurrentMonthYearUtcPlus2 } from '../../utils/timezone';
 import AppSelect from '../Shared/AppSelect';
 import PhoneField from '../Shared/PhoneField';
-import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiCheck, FiEdit2, FiToggleLeft, FiToggleRight, FiSave, FiShield, FiUser } from 'react-icons/fi';
+import AdminPeriodPicker from './AdminPeriodPicker';
+import AdminDashboardCharts from './AdminDashboardCharts';
+import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiEdit2, FiToggleLeft, FiToggleRight, FiSave, FiShield, FiUser } from 'react-icons/fi';
 
 // ── ADMIN DASHBOARD ────────────────────────────────────────────────────────────
 export function AdminDashboard() {
-  const {
-    t,
-    lang
-  } = useLang();
-  const confirm = useConfirmDialog();
-  const MONTHS = lang === 'ar' ? MONTHS_AR : MONTHS_EN;
-  const current = getCurrentMonthYearUtcPlus2();
-  const [period, setPeriod] = useState({
-    month: current.month,
-    year: current.year
-  });
+  const { t, lang } = useLang();
+  const months = lang === 'ar' ? MONTHS_AR : MONTHS_EN;
+  const [period, setPeriod] = useState(getCurrentMonthYearUtcPlus2);
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [confirmingId, setConfirmingId] = useState(null);
-  const [msg, setMsg] = useState(null);
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api.get('/admin/dashboard', {
-        params: period
-      });
-      setData(res.data);
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed'
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [period]);
+  const [error, setError] = useState('');
+
   useEffect(() => {
-    load();
-  }, [load]);
-  const handleConfirmCollection = async row => {
-    if (row.status === 'received') return;
-    const approved = await confirm({
-      title: t.confirmFeeCollection || 'Confirm Fee Collection',
-      message: `Confirm fee from "${row.owner_name}"?`,
-      confirmText: t.confirmCollection,
-      intent: 'warning'
-    });
-    if (!approved) return;
-    try {
-      setConfirmingId(row.id);
-      await api.put(`/admin/platform-fees/${row.id}/confirm`, {});
-      setMsg({
-        type: 'success',
-        text: 'Marked as received.'
-      });
-      await load();
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed'
-      });
-    } finally {
-      setConfirmingId(null);
-    }
-  };
-  if (loading && !data) return <div style={{
-    display: 'flex',
-    justifyContent: 'center',
-    alignItems: 'center',
-    height: '50vh'
-  }}><div className="spinner-border" /></div>;
-  const activePeriod = data?.period || period;
+    const request = new AbortController();
+    setError('');
+    api.get('/admin/dashboard', { params: period, signal: request.signal })
+      .then(response => { if (!request.signal.aborted) setData(response.data); })
+      .catch(err => { if (!request.signal.aborted) setError(err.response?.data?.error || t.failed); });
+    return () => request.abort();
+  }, [period, t.failed]);
+
+  const ready = !error && data?.period?.month === period.month && data?.period?.year === period.year;
   const cards = [{
     label: t.totalSubscribers,
     value: data?.total_subscribers || 0,
@@ -130,228 +80,30 @@ export function AdminDashboard() {
     bg: 'var(--danger-bg)',
     icon: <FiAlertCircle />
   }];
-  return <div>
+  return (
+    <div>
       <div className="page-header">
-        <span className="text-muted small">{MONTHS[activePeriod.month]} {activePeriod.year}</span>
-        <div style={{
-        display: 'flex',
-        gap: 8,
-        flexWrap: 'wrap',
-        alignItems: 'center'
-      }}>
-          <AppSelect className="form-select form-select-sm" style={{
-          width: 120,
-          minWidth: 100
-        }} value={period.month} onChange={e => setPeriod(p => ({
-          ...p,
-          month: parseInt(e.target.value, 10)
-        }))}>
-            {MONTHS.slice(1).map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
-          </AppSelect>
-          <input type="number" className="form-control form-control-sm" style={{
-          width: 86,
-          minWidth: 70
-        }} min={2020} value={period.year} onChange={e => setPeriod(p => ({
-          ...p,
-          year: parseInt(e.target.value, 10) || p.year
-        }))} />
-        </div>
+        <span className="text-muted small">{months[period.month]} {period.year}</span>
+        <AdminPeriodPicker period={period} onChange={setPeriod} />
       </div>
-
-
-      {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}><UiText>{msg.text}</UiText><button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
-
-      <div className="row g-3 mb-4">
-        {cards.map(s => <div className="col-6 col-sm-4 col-md-3" key={s.label}>
-            <div className="stat-card">
-              <div className="stat-icon" style={{
-            background: s.bg,
-            color: s.color
-          }}>{s.icon}</div>
-              <div className="stat-value" style={{
-            color: s.color
-          }}>{s.value}</div>
-              <div className="stat-label">{s.label}</div>
+      {error && <div className="alert alert-danger" role="alert"><UiText>{error}</UiText></div>}
+      {!ready && !error && <div className="spinner-border" role="status" aria-label={t.loading} />}
+      {ready && <>
+        <div className="row g-3 mb-4">
+          {cards.map(stat => (
+            <div className="col-6 col-sm-4 col-md-3" key={stat.label}>
+              <div className="stat-card">
+                <div className="stat-icon" style={{ background: stat.bg, color: stat.color }}>{stat.icon}</div>
+                <div className="stat-value" style={{ color: stat.color }}>{stat.value}</div>
+                <div className="stat-label">{stat.label}</div>
+              </div>
             </div>
-          </div>)}
-      </div>
-
-      {/* Platform fee collections */}
-      <div className="table-card mb-4">
-        <div className="card-header-row">
-          <span className="card-title">{t.monthlyPlatformFee || 'Monthly Platform Fee Collection'}</span>
+          ))}
         </div>
-
-        {/* Mobile cards */}
-        <div className="d-lg-none" style={{
-        padding: '8px 10px'
-      }}>
-          {(data?.platform_fee_collections || []).map(row => <div className="data-card" key={row.id}>
-              <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'flex-start',
-            gap: 8
-          }}>
-                <div style={{
-              minWidth: 0
-            }}>
-                  <div className="data-card-title">{row.owner_name}</div>
-                  <div className="data-card-sub">{row.business_name || '—'}</div>
-                </div>
-                <span className={row.status === 'received' ? 'badge-paid' : 'badge-unpaid'}><UiText>{row.status}</UiText></span>
-              </div>
-              <div className="data-card-row">
-                <span><UiText>Subscribers: </UiText><strong style={{
-                color: 'var(--text)'
-              }}>{row.subscriber_count || 0}</strong></span>
-                <span style={{
-              fontWeight: 700,
-              color: 'var(--text)'
-            }}>${Number(row.expected_amount_usd || 0).toFixed(4)}</span>
-              </div>
-              {row.status === 'pending' && <div style={{
-            marginTop: 8
-          }}>
-                  <button className="btn btn-sm btn-success" disabled={confirmingId === row.id} onClick={() => handleConfirmCollection(row)}>
-                    <FiCheck /> {confirmingId === row.id ? '...' : t.confirmCollection}
-                  </button>
-                </div>}
-            </div>)}
-          {!data?.platform_fee_collections?.length && <div style={{
-          textAlign: 'center',
-          color: 'var(--text-muted)',
-          padding: '24px 0',
-          fontSize: '0.85rem'
-        }}><UiText>No collections for this period</UiText></div>}
-        </div>
-
-        {/* Desktop table */}
-        <div className="d-none d-lg-block table-responsive">
-          <table className="table table-hover mb-0">
-            <thead>
-              <tr><th><UiText>Owner</UiText></th><th><UiText>Subs</UiText></th><th><UiText>Fee/Sub</UiText></th><th><UiText>Expected</UiText></th><th>{t.status}</th><th><UiText>Received At</UiText></th><th><UiText>Confirmed By</UiText></th><th>{t.actions}</th></tr>
-            </thead>
-            <tbody>
-              {(data?.platform_fee_collections || []).map(row => <tr key={row.id}>
-                  <td>
-                    <div style={{
-                  fontWeight: 600
-                }}>{row.owner_name}</div>
-                    <div style={{
-                  fontSize: '0.74rem',
-                  color: 'var(--text-muted)'
-                }}>{row.business_name || '—'}</div>
-                  </td>
-                  <td>{Number(row.subscriber_count || 0)}</td>
-                  <td style={{
-                fontSize: '0.82rem'
-              }}>${Number(row.fee_per_subscriber_usd || 0).toFixed(4)}</td>
-                  <td style={{
-                fontWeight: 600
-              }}>${Number(row.expected_amount_usd || 0).toFixed(4)}</td>
-                  <td><span className={row.status === 'received' ? 'badge-paid' : 'badge-unpaid'}><UiText>{row.status}</UiText></span></td>
-                  <td style={{
-                fontSize: '0.8rem'
-              }}>{row.received_at ? formatDateTimeUtcPlus2(row.received_at) : '—'}</td>
-                  <td style={{
-                fontSize: '0.8rem'
-              }}>{row.confirmed_by_name || '—'}</td>
-                  <td>
-                    {row.status === 'pending' ? <button className="btn btn-sm btn-success" disabled={confirmingId === row.id} onClick={() => handleConfirmCollection(row)}><FiCheck /> {confirmingId === row.id ? '...' : t.confirmCollection}</button> : <span style={{
-                  color: 'var(--text-muted)',
-                  fontSize: '0.78rem'
-                }}>—</span>}
-                  </td>
-                </tr>)}
-              {!data?.platform_fee_collections?.length && <tr><td colSpan={8} style={{
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-                padding: '24px',
-                fontSize: '0.84rem'
-              }}><UiText>No collections for this period</UiText></td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Recent bills */}
-      <div className="table-card">
-        <div className="card-header-row"><span className="card-title">{t.recentBills}</span></div>
-
-        {/* Mobile cards */}
-        <div className="d-md-none" style={{
-        padding: '8px 10px'
-      }}>
-          {(data?.recentBills || []).map(b => <div className="data-card" key={b.id}>
-              <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            gap: 8
-          }}>
-                <div>
-                  <div className="data-card-title" style={{
-                fontSize: '0.84rem'
-              }}>{b.subscriber_name}</div>
-                  <div className="data-card-sub">{b.generator_name} · {MONTHS[b.month]} {b.year}</div>
-                </div>
-                <span className={`badge-${b.status}`}>{t[b.status] || b.status}</span>
-              </div>
-              <div className="data-card-row">
-                <span style={{
-              fontWeight: 700,
-              color: 'var(--text)'
-            }}>{Number(b.amount || 0).toLocaleString()}<UiText> LBP</UiText></span>
-                <span style={{
-              fontSize: '0.76rem',
-              color: 'var(--text-muted)'
-            }}>${Number(b.platform_fee || 0).toFixed(4)}</span>
-              </div>
-            </div>)}
-          {!data?.recentBills?.length && <div style={{
-          textAlign: 'center',
-          color: 'var(--text-muted)',
-          padding: '24px 0',
-          fontSize: '0.85rem'
-        }}>{t.noData}</div>}
-        </div>
-
-        {/* Desktop table */}
-        <div className="d-none d-md-block table-responsive">
-          <table className="table table-hover mb-0">
-            <thead>
-              <tr><th>{t.subscriber}</th><th>{t.generator}</th><th>{t.period}</th><th>{t.amountTTC}</th><th>{t.platformFee || 'Platform Fee'}</th><th>{t.status}</th></tr>
-            </thead>
-            <tbody>
-              {(data?.recentBills || []).map(b => <tr key={b.id}>
-                  <td style={{
-                fontWeight: 500
-              }}>{b.subscriber_name}</td>
-                  <td style={{
-                fontSize: '0.84rem'
-              }}>{b.generator_name}</td>
-                  <td style={{
-                fontSize: '0.84rem'
-              }}>{MONTHS[b.month]} {b.year}</td>
-                  <td style={{
-                fontWeight: 600
-              }}>{Number(b.amount || 0).toLocaleString()}<UiText> LBP</UiText></td>
-                  <td style={{
-                fontSize: '0.82rem'
-              }}>${Number(b.platform_fee || 0).toFixed(4)}</td>
-                  <td><span className={`badge-${b.status}`}>{t[b.status] || b.status}</span></td>
-                </tr>)}
-              {!data?.recentBills?.length && <tr><td colSpan={6} style={{
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-                padding: '24px',
-                fontSize: '0.84rem'
-              }}>{t.noData}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>;
+        <AdminDashboardCharts data={data} period={period} />
+      </>}
+    </div>
+  );
 }
 
 // ── ADMIN USERS ────────────────────────────────────────────────────────────────

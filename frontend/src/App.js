@@ -25,6 +25,7 @@ function UnauthorizedPage() {
 }
 
 const AdminDashboard  = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminDashboard })));
+const AdminPlatformFees = lazy(() => import('./components/Admin/AdminPlatformFees'));
 const AdminUsers      = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminUsers })));
 const AdminGenerators = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminGenerators })));
 const AdminSettings   = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminSettings })));
@@ -104,6 +105,7 @@ export default function App() {
               <Route path="/admin"             element={<ProtectedPage roles={['admin']}><AdminDashboard /></ProtectedPage>} />
               <Route path="/admin/users"       element={<ProtectedPage roles={['admin']}><AdminUsers /></ProtectedPage>} />
               <Route path="/admin/generators"  element={<ProtectedPage roles={['admin']}><AdminGenerators /></ProtectedPage>} />
+              <Route path="/admin/platform-fees" element={<ProtectedPage roles={['admin']}><AdminPlatformFees /></ProtectedPage>} />
               <Route path="/admin/settings"    element={<ProtectedPage roles={['admin']}><AdminSettings /></ProtectedPage>} />
               <Route path="/admin/reports"     element={<ProtectedPage roles={['admin']}><ReportsPage /></ProtectedPage>} />
               <Route path="/admin/audit"       element={<ProtectedPage roles={['admin']}><AdminAudit /></ProtectedPage>} />
