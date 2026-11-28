@@ -12,6 +12,7 @@ const id=(name='id')=>param(name).isInt({min:1});
 r.get('/registration-destinations',h(c.destinations));
 r.post('/registration-application',[
   body('generator_id').isInt({min:1,max:2147483647}),
+  body('plan_id').isInt({min:1,max:2147483647}).withMessage('Choose a subscription plan'),
   body('location_address').trim().isLength({min:2,max:400}),
 ],validate,h(c.apply));
 r.get('/dashboard',h(c.dashboard));

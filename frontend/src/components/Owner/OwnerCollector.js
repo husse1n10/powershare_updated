@@ -7,6 +7,7 @@ import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { formatDateTimeUtcPlus2 } from '../../utils/timezone';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 import { FiPlus, FiUsers, FiDollarSign, FiTrash2, FiCheckCircle, FiXCircle, FiEdit2 } from 'react-icons/fi';
 function fmtUsd(n, digits = 2) {
   return `$${Number(n || 0).toLocaleString(undefined, {
@@ -69,7 +70,8 @@ export default function OwnerCollector() {
   const [form, setForm] = useState(EMPTY_CREATE_FORM);
   const [editingCollector, setEditingCollector] = useState(null);
   const [editForm, setEditForm] = useState(EMPTY_EDIT_FORM);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const editDialog = useDialogSubmission();
+  const savingEdit = editDialog.busy;
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -124,6 +126,7 @@ export default function OwnerCollector() {
     }
   };
   const openEditModal = collector => {
+    editDialog.setNotice(null);
     setEditingCollector(collector);
     setEditForm({
       id: collector.id,
@@ -141,9 +144,8 @@ export default function OwnerCollector() {
   };
   const handleSaveEdit = async e => {
     e.preventDefault();
-    setSavingEdit(true);
     setMsg(null);
-    try {
+    await editDialog.submit(async () => {
       const payload = {
         full_name: editForm.full_name.trim(),
         username: editForm.username.trim(),
@@ -160,14 +162,7 @@ export default function OwnerCollector() {
       setEditingCollector(null);
       setEditForm(EMPTY_EDIT_FORM);
       await load();
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed'
-      });
-    } finally {
-      setSavingEdit(false);
-    }
+    }, t.failed);
   };
   const handleDeleteCollector = async collector => {
     const approved = await confirm({
@@ -624,12 +619,13 @@ export default function OwnerCollector() {
 
       <Modal show={!!editingCollector} onHide={closeEditModal}>
         <form onSubmit={handleSaveEdit}>
-          <Modal.Header closeButton>
+          <Modal.Header closeButton={!savingEdit}>
             <Modal.Title>
               {t.edit} {t.collector}
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>
+            <DialogNotice notice={editDialog.notice} />
             <div className="row g-3">
               <div className="col-12">
                 <label className="form-label">{t.fullName} *</label>

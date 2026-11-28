@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS registration_applications (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,
   generator_id INT NULL,
+  requested_plan_id INT NULL,
   location_address VARCHAR(400) NULL,
   status ENUM('unselected','pending','assigned') NOT NULL DEFAULT 'unselected',
   subscriber_id INT NULL UNIQUE,
@@ -187,6 +188,7 @@ CREATE TABLE IF NOT EXISTS registration_applications (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (generator_id) REFERENCES generators(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_registration_requested_plan FOREIGN KEY (requested_plan_id) REFERENCES plans(id) ON DELETE RESTRICT,
   FOREIGN KEY (subscriber_id) REFERENCES subscriber_profiles(id) ON DELETE SET NULL,
   FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL,
   INDEX idx_registration_status (status, created_at)

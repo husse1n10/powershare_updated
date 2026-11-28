@@ -5,6 +5,7 @@ import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiHash } from 'react-icons/fi';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 
 function fmtKwh(value) {
   return Number(value || 0).toLocaleString(undefined, {
@@ -23,6 +24,8 @@ export default function OwnerMainMeters() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
+  const dialog = useDialogSubmission();
+  const closeDialog = () => { if (!dialog.busy) setShowModal(false); };
   const [editing, setEditing] = useState(null);
   const [msg, setMsg] = useState(null);
   const [form, setForm] = useState({ meter_number: '', initial_kwh: '', notes: '', is_active: 1 });
@@ -58,12 +61,14 @@ export default function OwnerMainMeters() {
   );
 
   const openCreate = () => {
+    dialog.setNotice(null);
     setEditing(null);
     setForm({ meter_number: '', initial_kwh: '', notes: '', is_active: 1 });
     setShowModal(true);
   };
 
   const openEdit = (meter) => {
+    dialog.setNotice(null);
     setEditing(meter);
     setForm({
       meter_number: meter.meter_number || '',
@@ -76,7 +81,7 @@ export default function OwnerMainMeters() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    try {
+    await dialog.submit(async () => {
       if (editing) {
         await api.put(`/owner/main-meters/${editing.id}`, form);
       } else {
@@ -85,9 +90,7 @@ export default function OwnerMainMeters() {
       setShowModal(false);
       setMsg({ type: 'success', text: editing ? 'Meter updated' : 'Meter created' });
       load();
-    } catch (err) {
-      setMsg({ type: 'danger', text: err.response?.data?.error || 'Failed' });
-    }
+    }, t.failed);
   };
 
   const handleDelete = async (id) => {
@@ -263,11 +266,12 @@ export default function OwnerMainMeters() {
         )}
       </div>
 
-      <Modal show={showModal} onHide={() => setShowModal(false)}>
-        <Modal.Header closeButton>
+      <Modal show={showModal} onHide={closeDialog}>
+        <Modal.Header closeButton={!dialog.busy}>
           <Modal.Title>{editing ? t.edit : t.addMainMeter}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={dialog.notice} />
           <form id="meterForm" onSubmit={handleSubmit}>
             <div className="row g-3">
               <div className="col-12">
@@ -315,8 +319,8 @@ export default function OwnerMainMeters() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="meterForm" className="btn btn-primary">{t.save}</button>
+          <button className="btn btn-secondary" onClick={closeDialog} disabled={dialog.busy}>{t.cancel}</button>
+          <button type="submit" form="meterForm" className="btn btn-primary" disabled={dialog.busy}>{t.save}</button>
         </Modal.Footer>
       </Modal>
     </div>

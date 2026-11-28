@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Modal } from 'react-bootstrap';
 import { FiEdit2, FiPrinter, FiSearch, FiCheckCircle, FiTrash2, FiSave, FiRefreshCw, FiMessageCircle, FiBell } from 'react-icons/fi';
 import api from '../../services/api';
@@ -8,6 +8,7 @@ import { getCurrentMonthYearUtcPlus2 } from '../../utils/timezone';
 import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { printInvoiceDirect } from '../Shared/InvoicePrint';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 
 function isActiveSubscription(r) { return Number(r?.sub_active)===1 || r?.sub_active===true; }
 function matchesSearch(sub, q) {
@@ -211,11 +212,19 @@ export default function OwnerBills() {
   const [selectedSubscriber, setSelectedSubscriber] = useState(null);
   const [entryForm, setEntryForm] = useState({ previous_reading:'', new_meter_reading:'', notes:'' });
   const [readingContext, setReadingContext] = useState({ loading:false, previousValue:null, lockedNewReading:null });
-  const [savingEntry, setSavingEntry] = useState(false);
+  const entryDialog = useDialogSubmission();
+  const entryRequest = useRef(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedPaymentRow, setSelectedPaymentRow] = useState(null);
   const [paymentAmountUsd, setPaymentAmountUsd] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState(null);
+  const closePayment = () => { if (!savingPayment) setShowPaymentModal(false); };
+  const closeEntry = () => {
+    if (entryDialog.busy) return;
+    entryRequest.current?.abort();
+    setShowEntryModal(false);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -238,6 +247,7 @@ export default function OwnerBills() {
   }, [period.month, period.year]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => () => entryRequest.current?.abort(), []);
   useEffect(() => { setPage(1); }, [activeSection, search, completedStatusFilter]);
 
   const billsMap = useMemo(() => { const m=new Map(); bills.forEach(b=>m.set(Number(b.subscription_id),b)); return m; }, [bills]);
@@ -283,6 +293,10 @@ export default function OwnerBills() {
   const hasLockedNewReading = Number.isFinite(readingContext?.lockedNewReading);
 
   const openEntryModal = async (subscriber) => {
+    entryRequest.current?.abort();
+    const request = new AbortController();
+    entryRequest.current = request;
+    entryDialog.setNotice(null);
     const fallbackPrevious = toFiniteNumber(subscriber?.last_reading_value)
       ?? toFiniteNumber(subscriber?.initial_kwh_consumed)
       ?? 0;
@@ -301,7 +315,8 @@ export default function OwnerBills() {
     });
 
     try {
-      const res = await api.get(`/owner/subscriptions/${subscriber.subscription_id}/readings`);
+      const res = await api.get(`/owner/subscriptions/${subscriber.subscription_id}/readings`, { signal: request.signal });
+      if (request.signal.aborted) return;
       const context = getReadingContextForPeriod(
         res.data || [],
         period.year,
@@ -321,12 +336,13 @@ export default function OwnerBills() {
         notes: '',
       });
     } catch (err) {
+      if (request.signal.aborted) return;
       setReadingContext({
         loading: false,
         previousValue: fallbackPrevious,
         lockedNewReading: null,
       });
-      setMsg({
+      entryDialog.setNotice({
         type: 'warning',
         text: err.response?.data?.error || t.readingHistoryLoadFailed || 'Could not load reading history. You can still enter readings manually.',
       });
@@ -335,22 +351,21 @@ export default function OwnerBills() {
 
   const handleSubmitEntry = async (e) => {
     e.preventDefault();
-    if (!selectedSubscriber) return;
+    if (!selectedSubscriber || readingContext.loading || entryDialog.busy) return;
     const requiresNewReading = !isSelectedFixedAmount || hasLockedNewReading;
     if (requiresNewReading && String(entryForm.new_meter_reading || '').trim() === '') {
-      setMsg({ type:'danger', text:t.newReadingRequiredForSubscriber || 'New meter reading is required for this subscriber.' });
+      entryDialog.setNotice({ type:'danger', text:t.newReadingRequiredForSubscriber || 'New meter reading is required for this subscriber.' });
       return;
     }
     if (hasLockedNewReading) {
       const enteredValue = toFiniteNumber(entryForm.new_meter_reading);
       const expectedValue = toFiniteNumber(readingContext.lockedNewReading);
       if (!Number.isFinite(enteredValue) || !Number.isFinite(expectedValue) || Math.abs(enteredValue - expectedValue) > 0.0001) {
-        setMsg({ type:'danger', text:`${t.newReadingMustStay || 'For this period, new reading must stay'} ${expectedValue}.` });
+        entryDialog.setNotice({ type:'danger', text:`${t.newReadingMustStay || 'For this period, new reading must stay'} ${expectedValue}.` });
         return;
       }
     }
-    setSavingEntry(true);
-    try {
+    await entryDialog.submit(async () => {
       const payload = {
         subscription_id:selectedSubscriber.subscription_id,
         month:period.month,
@@ -363,12 +378,14 @@ export default function OwnerBills() {
       if (String(entryForm.previous_reading || '').trim() !== '') {
         payload.previous_reading = entryForm.previous_reading;
       }
-      await api.post('/owner/bills', payload);
+      try {
+        await api.post('/owner/bills', payload);
+      } catch (err) {
+        if (err.response?.status === 409) load();
+        throw err;
+      }
       setShowEntryModal(false); setMsg({ type:'success', text:t.billGenerated || 'Bill generated.' }); load();
-    } catch (err) {
-      setMsg({ type:'danger', text: err.response?.data?.error||'Failed' });
-      if (err.response?.status===409) { setShowEntryModal(false); load(); }
-    } finally { setSavingEntry(false); }
+    }, t.failed);
   };
 
   const handlePrintInvoice = async (billId, options = {}) => {
@@ -399,6 +416,7 @@ export default function OwnerBills() {
   };
 
   const openPaymentModal = ({ subscriber, bill }) => {
+    setPaymentNotice(null);
     setSelectedPaymentRow({ subscriber, bill });
     setPaymentAmountUsd(resolveBillRemainingUsd(bill, fallbackUsdRate).toFixed(2));
     setShowPaymentModal(true);
@@ -406,7 +424,8 @@ export default function OwnerBills() {
 
   const handleSubmitPayment = async (e) => {
     e.preventDefault();
-    if (!selectedPaymentRow?.bill?.id) return;
+    if (!selectedPaymentRow?.bill?.id || savingPayment) return;
+    setPaymentNotice(null);
     const autoPrintWindow = window.open('', '_blank');
     if (autoPrintWindow) {
       autoPrintWindow.document.open();
@@ -434,7 +453,7 @@ export default function OwnerBills() {
     }
     catch (err) {
       try { if (autoPrintWindow) autoPrintWindow.close(); } catch {}
-      setMsg({ type:'danger', text: err.response?.data?.error||'Failed' });
+      setPaymentNotice({ type:'danger', text: err.response?.data?.error || t.failed });
     } finally {
       setSavingPayment(false);
     }
@@ -842,9 +861,10 @@ export default function OwnerBills() {
         </div>
       )}
 
-      <Modal show={showPaymentModal} onHide={()=>setShowPaymentModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{t.recordPayment || 'Record Payment'}</Modal.Title></Modal.Header>
+      <Modal show={showPaymentModal} onHide={closePayment}>
+        <Modal.Header closeButton={!savingPayment}><Modal.Title>{t.recordPayment || 'Record Payment'}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={paymentNotice} />
           <form id="ownerBillPaymentForm" onSubmit={handleSubmitPayment}>
             <div style={{ background:'var(--bg3)', borderRadius:'var(--radius-sm)', padding:'12px', marginBottom:14 }}>
               <div style={{ fontWeight:600, color:'var(--text)' }}>{selectedPaymentRow?.subscriber?.full_name}</div>
@@ -884,7 +904,7 @@ export default function OwnerBills() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={()=>setShowPaymentModal(false)}>{t.cancel}</button>
+          <button className="btn btn-secondary" onClick={closePayment} disabled={savingPayment}>{t.cancel}</button>
           <button type="submit" form="ownerBillPaymentForm" className="btn btn-primary" disabled={savingPayment}>
             {savingPayment ? t.loading : (t.markPaid || 'Save Payment')}
           </button>
@@ -892,9 +912,10 @@ export default function OwnerBills() {
       </Modal>
 
       {/* Entry Modal */}
-      <Modal show={showEntryModal} onHide={()=>setShowEntryModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{t.enterNewMeterReading}</Modal.Title></Modal.Header>
+      <Modal show={showEntryModal} onHide={closeEntry}>
+        <Modal.Header closeButton={!entryDialog.busy}><Modal.Title>{t.enterNewMeterReading}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={entryDialog.notice} />
           <form id="kwhEntryForm" onSubmit={handleSubmitEntry}>
             <div style={{ background:'var(--bg3)', borderRadius:'var(--radius-sm)', padding:'12px', marginBottom:14 }}>
               <div style={{ fontWeight:600, color:'var(--text)' }}>{selectedSubscriber?.full_name}</div>
@@ -966,9 +987,9 @@ export default function OwnerBills() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={()=>setShowEntryModal(false)}>{t.cancel}</button>
-          <button type="submit" form="kwhEntryForm" className="btn btn-primary" disabled={savingEntry}>
-            {savingEntry ? t.loading : t.saveReading}
+          <button className="btn btn-secondary" onClick={closeEntry} disabled={entryDialog.busy}>{t.cancel}</button>
+          <button type="submit" form="kwhEntryForm" className="btn btn-primary" disabled={entryDialog.busy || readingContext.loading}>
+            {entryDialog.busy ? t.loading : t.saveReading}
           </button>
         </Modal.Footer>
       </Modal>

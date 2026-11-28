@@ -11,6 +11,7 @@ import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { formatDateTimeUtcPlus2, getCurrentMonthYearUtcPlus2 } from '../../utils/timezone';
 import { printInvoiceDirect } from '../Shared/InvoicePrint';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice from '../Shared/DialogNotice';
 
 const EMPTY_WALLET = {
   collected_lbp: 0,
@@ -72,6 +73,7 @@ export default function CollectorBills() {
   const [requesting, setRequesting] = useState(false);
   const [page, setPage] = useState(1);
   const [combiningKey, setCombiningKey] = useState('');
+  const [combineNotice, setCombineNotice] = useState(null);
   const [showCombineModal, setShowCombineModal] = useState(false);
   const [combineTarget, setCombineTarget] = useState(null);
   const [selectedCombineIds, setSelectedCombineIds] = useState([]);
@@ -79,6 +81,14 @@ export default function CollectorBills() {
   const [selectedPaymentBill, setSelectedPaymentBill] = useState(null);
   const [paymentAmountUsd, setPaymentAmountUsd] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState(null);
+  const closePayment = () => { if (!savingPayment) setShowPaymentModal(false); };
+  const closeCombine = () => {
+    if (combiningKey) return;
+    setShowCombineModal(false);
+    setCombineTarget(null);
+    setSelectedCombineIds([]);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,6 +151,7 @@ export default function CollectorBills() {
   };
 
   const openPaymentModal = (bill) => {
+    setPaymentNotice(null);
     setSelectedPaymentBill(bill);
     setPaymentAmountUsd(resolveBillDueUsd(bill).toFixed(2));
     setShowPaymentModal(true);
@@ -148,7 +159,8 @@ export default function CollectorBills() {
 
   const handleMarkPaid = async (e) => {
     e.preventDefault();
-    if (!selectedPaymentBill?.id) return;
+    if (!selectedPaymentBill?.id || savingPayment) return;
+    setPaymentNotice(null);
     const autoPrintWindow = window.open('', '_blank');
     if (autoPrintWindow) {
       autoPrintWindow.document.open();
@@ -175,7 +187,7 @@ export default function CollectorBills() {
       load();
     } catch (err) {
       try { if (autoPrintWindow) autoPrintWindow.close(); } catch {}
-      setMsg({ type:'danger', text: err.response?.data?.error||'Failed to mark bill as paid' });
+      setPaymentNotice({ type:'danger', text: err.response?.data?.error||'Failed to mark bill as paid' });
     } finally {
       setSavingPayment(false);
     }
@@ -258,6 +270,7 @@ export default function CollectorBills() {
   }, [allUnpaidBills, MONTHS]);
 
   const openCombineModal = (group) => {
+    setCombineNotice(null);
     const initialIds = Array.isArray(group?.entries)
       ? group.entries.map((entry) => Number(entry.id)).filter((id) => Number.isInteger(id) && id > 0)
       : [];
@@ -276,7 +289,7 @@ export default function CollectorBills() {
 
   const handleCombineConfirm = async () => {
     const group = combineTarget;
-    if (!group?.key) return;
+    if (!group?.key || combiningKey) return;
 
     const ids = Array.from(new Set(
       selectedCombineIds
@@ -292,6 +305,7 @@ export default function CollectorBills() {
       intent: 'warning',
     });
     if (!approved) return;
+    setCombineNotice(null);
 
     const autoPrintWindow = window.open('', '_blank');
     if (autoPrintWindow) {
@@ -327,7 +341,7 @@ export default function CollectorBills() {
       await load();
     } catch (err) {
       try { if (autoPrintWindow) autoPrintWindow.close(); } catch {}
-      setMsg({ type:'danger', text: err.response?.data?.error || err.message || 'Failed to combine bills' });
+      setCombineNotice({ type:'danger', text: err.response?.data?.error || err.message || 'Failed to combine bills' });
     } finally {
       setCombiningKey('');
     }
@@ -610,9 +624,10 @@ export default function CollectorBills() {
         </div>
       )}
 
-      <Modal show={showPaymentModal} onHide={()=>setShowPaymentModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{t.recordPayment || 'Record Payment'}</Modal.Title></Modal.Header>
+      <Modal show={showPaymentModal} onHide={closePayment}>
+        <Modal.Header closeButton={!savingPayment}><Modal.Title>{t.recordPayment || 'Record Payment'}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={paymentNotice} />
           <form id="collectorBillPaymentForm" onSubmit={handleMarkPaid}>
             <div style={{ background:'var(--bg3)', borderRadius:'var(--radius-sm)', padding:'12px', marginBottom:14 }}>
               <div style={{ fontWeight:600, color:'var(--text)' }}>{selectedPaymentBill?.subscriber_name}</div>
@@ -648,7 +663,7 @@ export default function CollectorBills() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={()=>setShowPaymentModal(false)}>{t.cancel}</button>
+          <button className="btn btn-secondary" onClick={closePayment} disabled={savingPayment}>{t.cancel}</button>
           <button type="submit" form="collectorBillPaymentForm" className="btn btn-primary" disabled={savingPayment}>
             {savingPayment ? (t.loading || 'Loading...') : (t.markPaid || 'Save Payment')}
           </button>
@@ -785,17 +800,14 @@ export default function CollectorBills() {
 
       <Modal
         show={showCombineModal}
-        onHide={() => {
-          setShowCombineModal(false);
-          setCombineTarget(null);
-          setSelectedCombineIds([]);
-        }}
+        onHide={closeCombine}
         centered
       >
-        <Modal.Header closeButton>
+        <Modal.Header closeButton={!combiningKey}>
           <Modal.Title>{t.combineUnpaidBills || 'Combine Unpaid Bills'}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={combineNotice} />
           <div style={{ fontSize:'0.9rem', color:'var(--text)', fontWeight:700, marginBottom:8 }}>
             {combineTarget?.subscriber_name || '-'}
           </div>
@@ -832,11 +844,8 @@ export default function CollectorBills() {
         <Modal.Footer>
           <button
             className="btn btn-secondary"
-            onClick={() => {
-              setShowCombineModal(false);
-              setCombineTarget(null);
-              setSelectedCombineIds([]);
-            }}
+            onClick={closeCombine}
+            disabled={!!combiningKey}
           >
             {t.cancel}
           </button>

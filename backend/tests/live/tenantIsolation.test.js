@@ -98,7 +98,7 @@ test('QA-LIVE-SEC-007 self-registration creates a pending request without claimi
   const ok=h.expectStatus(await ctx.call('POST','/api/auth/register',{body}),201);
   assert.equal(ok.application.status,'unselected');
   const token=await ctx.login(body.username,body.password);
-  h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:A.generator.id,location_address:'Main street'}}),201);
+  h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:A.generator.id,plan_id:A.plan.id,location_address:'Main street'}}),201);
   const [link]=await h.db.query('SELECT user_id FROM subscriber_profiles WHERE id=?',[a.sub2.subscriber_id]);assert.equal(link.user_id,null);
   const bad=await ctx.call('POST','/api/auth/register',{body:{...body,username:'bad'+h.uid(),meter_number:a.sub2.meter_number}});
   assert.equal(bad.status,422);assert.equal(bad.data.code,'METER_ASSIGNMENT_STAFF_ONLY');

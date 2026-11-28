@@ -13,6 +13,8 @@ export default function OwnerApplications() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const requestedPlanId = detail?.application.requested_plan_id;
+  const canAssign = requestedPlanId ? detail.plans.some(p => p.id === requestedPlanId) : detail?.plans.length > 0;
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { const r = await api.get('/owner/registration-applications', { params: { status } }); setRows(r.data); }
@@ -34,7 +36,7 @@ export default function OwnerApplications() {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       await api.put(`/owner/registration-applications/${selected}/assign-meter`, {
-        meter_number: form.meter_number.trim(), plan_id: Number(form.plan_id),
+        meter_number: form.meter_number.trim(), plan_id: requestedPlanId ?? Number(form.plan_id),
         initial_kwh_consumed: Number(form.initial_kwh_consumed),
       });
       setSelected(null); setNotice(t.assignmentSuccess); await load();
@@ -69,14 +71,15 @@ export default function OwnerApplications() {
       {!detail ? <div className="spinner-border" /> : <>
         <p><strong>{detail.application.full_name}</strong> — {detail.application.generator_name} ({detail.application.location_name})</p>
         <p>{t.installationAddress}: {detail.application.location_address}</p>
-        {detail.plans.length ? <form onSubmit={assign}>
+        {requestedPlanId && <p><strong>{t.requestedPlan}:</strong> {detail.application.requested_plan_name} ({Number(detail.application.requested_plan_ampere)} A)</p>}
+        {canAssign ? <form onSubmit={assign}>
           <div className="row g-3">
-            <div className="col-md-4"><label htmlFor="assignment-meter" className="form-label">{t.meterNumber}</label><input id="assignment-meter" className="form-control" required maxLength={100} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,99}" value={form.meter_number} onChange={e => setForm({ ...form, meter_number: e.target.value })} /></div>
-            <div className="col-md-4"><label htmlFor="assignment-plan" className="form-label">{t.plan}</label><select id="assignment-plan" className="form-select" required value={form.plan_id} onChange={e => setForm({ ...form, plan_id: e.target.value })}><option value="">{t.choosePlan}</option>{detail.plans.map(p => <option key={p.id} value={p.id}>{p.name} ({p.ampere}A)</option>)}</select></div>
-            <div className="col-md-4"><label htmlFor="assignment-reading" className="form-label">{t.initialMeterReading}</label><input id="assignment-reading" type="number" min="0" max="9999999999.99" step="0.01" className="form-control" required value={form.initial_kwh_consumed} onChange={e => setForm({ ...form, initial_kwh_consumed: e.target.value })} /></div>
+            <div className="col-md"><label htmlFor="assignment-meter" className="form-label">{t.meterNumber}</label><input id="assignment-meter" className="form-control" required maxLength={100} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,99}" value={form.meter_number} onChange={e => setForm({ ...form, meter_number: e.target.value })} /></div>
+            {!requestedPlanId && <div className="col-md"><label htmlFor="assignment-plan" className="form-label">{t.plan}</label><select id="assignment-plan" className="form-select" required value={form.plan_id} onChange={e => setForm({ ...form, plan_id: e.target.value })}><option value="">{t.choosePlan}</option>{detail.plans.map(p => <option key={p.id} value={p.id}>{p.name} ({p.ampere}A)</option>)}</select></div>}
+            <div className="col-md"><label htmlFor="assignment-reading" className="form-label">{t.initialMeterReading}</label><input id="assignment-reading" type="number" min="0" max="9999999999.99" step="0.01" className="form-control" required value={form.initial_kwh_consumed} onChange={e => setForm({ ...form, initial_kwh_consumed: e.target.value })} /></div>
           </div>
           <div className="d-flex gap-2 mt-3"><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t.saving : t.assignMeter}</button><button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => setSelected(null)}>{t.cancel}</button></div>
-        </form> : <><div className="alert alert-info">{t.noApplicationPlans}</div><button type="button" className="btn btn-outline-secondary" onClick={() => setSelected(null)}>{t.cancel}</button></>}
+        </form> : <><div className="alert alert-info">{requestedPlanId ? t.requestedPlanInactive : t.noApplicationPlans}</div><button type="button" className="btn btn-outline-secondary" onClick={() => setSelected(null)}>{t.cancel}</button></>}
       </>}
     </div>}
   </div>;

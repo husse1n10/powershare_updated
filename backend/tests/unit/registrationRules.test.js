@@ -10,9 +10,9 @@ test('QA-REG-005 account registration does not bind a generator or installation 
   assert.throws(()=>registrationInput({...input,phone:'71123456'}),e=>e.statusCode===422);
   assert.throws(()=>registrationInput({...input,meter_number:'HACK1'}),e=>e.code==='METER_ASSIGNMENT_STAFF_ONLY');
 });
-test('QA-REG-008 provider selection is a separate validated operation',()=>{
-  assert.deepEqual(applicationInput({generator_id:5,location_address:' Beirut '}),{generator_id:5,location_address:'Beirut'});
-  for(const patch of [{generator_id:0},{generator_id:'wrong'},{location_address:''},{meter_number:'SELF1'}])assert.throws(()=>applicationInput({generator_id:5,location_address:'Beirut',...patch}),e=>e.statusCode===422);
+test('QA-REG-008 plan selection is a separate validated operation',()=>{
+  assert.deepEqual(applicationInput({generator_id:5,plan_id:'7',location_address:' Beirut '}),{generator_id:5,plan_id:7,location_address:'Beirut'});
+  for(const patch of [{generator_id:0},{generator_id:'wrong'},{plan_id:undefined},{plan_id:0},{plan_id:'wrong'},{location_address:''},{meter_number:'SELF1'}])assert.throws(()=>applicationInput({generator_id:5,plan_id:7,location_address:'Beirut',...patch}),e=>e.statusCode===422);
 });
 test('QA-REG-006 validation keeps credential limits and optional email rules',()=>{
   for(const patch of [{full_name:'A'},{username:'bad user'},{password:'@bad'},{email:'bad'}])assert.throws(()=>registrationInput({...input,...patch}),e=>e.statusCode===422);

@@ -2,7 +2,7 @@
 const service=require('../../BLL/services/subscriberService');
 const registration=require('../../BLL/services/registrationService');
 const stripe=require('../../BLL/services/stripeCheckoutService');
-async function destinations(_req,res){res.json(await registration.listDestinations());}
+async function destinations(_req,res){res.json(await registration.listDestinationsWithPlans());}
 async function apply(req,res){res.status(201).json(await registration.apply(req.user.id,req.body,req));}
 async function dashboard(req,res){res.json(await service.dashboard(req.user.id));}
 async function subscription(req,res){res.json(await service.subscription(req.user.id));}

@@ -1,6 +1,7 @@
 import UiText from "../Shared/UiText";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal } from 'react-bootstrap';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 import api from '../../services/api';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { FiPlus, FiEdit2, FiTrash2, FiClock } from 'react-icons/fi';
@@ -23,6 +24,8 @@ export default function OwnerOutages() {
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState(null);
   const [show, setShow] = useState(false);
+  const dialog = useDialogSubmission();
+  const closeDialog = () => { if (!dialog.busy) setShow(false); };
   const [msg, setMsg] = useState(null);
   useEffect(() => {
     api.get('/owner/generators').then(r => {
@@ -36,6 +39,7 @@ export default function OwnerOutages() {
   const gen = useMemo(() => generators.find(g => String(g.id) === String(selectedGen)), [generators, selectedGen]);
   const reload = () => selectedGen && api.get(`/owner/generators/${selectedGen}/outages`).then(r => setRows(r.data || []));
   const open = (o = null) => {
+    dialog.setNotice(null);
     setEditing(o?.id || null);
     setForm(o ? {
       generator_id: o.generator_id,
@@ -54,7 +58,7 @@ export default function OwnerOutages() {
   };
   const save = async e => {
     e.preventDefault();
-    try {
+    await dialog.submit(async () => {
       const payload = {
         ...form,
         generator_id: Number(form.generator_id),
@@ -68,12 +72,7 @@ export default function OwnerOutages() {
         text: 'Outage schedule saved.'
       });
       reload();
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed to save outage.'
-      });
-    }
+    }, 'Failed to save outage.');
   };
   const remove = async id => {
     if (!(await confirm({
@@ -95,7 +94,9 @@ export default function OwnerOutages() {
   return <div><div className="page-header"><div><h4 className="page-title"><FiClock /><UiText> Outage Scheduling</UiText></h4><div className="text-muted"><UiText>One-time and recurring planned interruptions</UiText></div></div><button className="btn btn-primary" disabled={!selectedGen} onClick={() => open()}><FiPlus /><UiText> Add Outage</UiText></button></div>{msg && <div className={`alert alert-${msg.type}`}>{msg.text}</div>}<div className="table-card mb-3 p-3"><label className="form-label"><UiText>Generator</UiText></label><select className="form-select" style={{
         maxWidth: 420
       }} value={selectedGen} onChange={e => setSelectedGen(e.target.value)}>{generators.map(g => <option key={g.id} value={g.id}>{g.name} — {g.location_name}</option>)}</select></div><div className="table-card"><div className="p-3"><b>{gen?.name || 'Generator'}<UiText> Outage Schedule</UiText></b></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th><UiText>Type</UiText></th><th><UiText>Date / Day</UiText></th><th><UiText>Time</UiText></th><th><UiText>Notes</UiText></th><th><UiText>Status</UiText></th><th></th></tr></thead><tbody>{rows.map(o => <tr key={o.id}><td>{o.schedule_type}</td><td>{o.schedule_type === 'recurring' ? DAYS[Number(o.day_of_week)] : String(o.outage_date || '').slice(0, 10)}</td><td>{String(o.start_time).slice(0, 5)} – {String(o.end_time).slice(0, 5)}</td><td>{o.notes || '—'}</td><td><UiText>{o.is_active ? 'Active' : 'Inactive'}</UiText></td><td><div className="d-flex gap-1"><button className="btn btn-sm btn-outline-primary" onClick={() => open(o)}><FiEdit2 /></button><button className="btn btn-sm btn-outline-danger" onClick={() => remove(o.id)}><FiTrash2 /></button></div></td></tr>)}{!rows.length && <tr><td colSpan="6" className="text-center text-muted p-4"><UiText>No outage schedules for this generator.</UiText></td></tr>}</tbody></table></div></div>
-  <Modal show={show} onHide={() => setShow(false)} centered><form onSubmit={save}><Modal.Header closeButton><Modal.Title><UiText>{editing ? 'Edit' : 'Add'}</UiText><UiText> Outage</UiText></Modal.Title></Modal.Header><Modal.Body><div className="mb-3"><label className="form-label"><UiText>Generator</UiText></label><select className="form-select" value={form.generator_id} onChange={e => setForm({
+  <Modal show={show} onHide={closeDialog} centered><form onSubmit={save}><Modal.Header closeButton={!dialog.busy}><Modal.Title><UiText>{editing ? 'Edit' : 'Add'}</UiText><UiText> Outage</UiText></Modal.Title></Modal.Header><Modal.Body>
+      <DialogNotice notice={dialog.notice} />
+      <div className="mb-3"><label className="form-label"><UiText>Generator</UiText></label><select className="form-select" value={form.generator_id} onChange={e => setForm({
               ...form,
               generator_id: e.target.value
             })} required>{generators.map(g => <option value={g.id} key={g.id}>{g.name}</option>)}</select></div><div className="mb-3"><label className="form-label"><UiText>Schedule Type</UiText></label><select className="form-select" value={form.schedule_type} onChange={e => setForm({
@@ -116,5 +117,5 @@ export default function OwnerOutages() {
               })} required /></div></div><label className="form-label"><UiText>Notes</UiText></label><textarea className="form-control" value={form.notes} onChange={e => setForm({
             ...form,
             notes: e.target.value
-          })} /></Modal.Body><Modal.Footer><button type="button" className="btn btn-secondary" onClick={() => setShow(false)}><UiText>Cancel</UiText></button><button className="btn btn-primary"><UiText>Save</UiText></button></Modal.Footer></form></Modal></div>;
+          })} /></Modal.Body><Modal.Footer><button type="button" className="btn btn-secondary" onClick={closeDialog} disabled={dialog.busy}><UiText>Cancel</UiText></button><button className="btn btn-primary" disabled={dialog.busy}><UiText>Save</UiText></button></Modal.Footer></form></Modal></div>;
 }

@@ -4,6 +4,7 @@ import api from '../../services/api';
 import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
 
 export function OwnerPlans() {
@@ -13,6 +14,8 @@ export function OwnerPlans() {
   const [generators, setGenerators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const dialog = useDialogSubmission();
+  const closeDialog = () => { if (!dialog.busy) setShowModal(false); };
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ generator_id:'', name:'', ampere:'', monthly_cost_lbp:'', maintenance_lbp:'' });
   const [msg, setMsg] = useState(null);
@@ -30,6 +33,7 @@ export function OwnerPlans() {
   useEffect(() => { load(); }, [load]);
 
   const openEdit = (p) => {
+    dialog.setNotice(null);
     setEditing(p.id);
     setForm({ generator_id:p.generator_id, name:p.name, ampere:p.ampere, monthly_cost_lbp:p.monthly_cost_lbp, maintenance_lbp:p.maintenance_lbp });
     setShowModal(true);
@@ -44,11 +48,11 @@ export function OwnerPlans() {
       maintenance_lbp: Number(form.maintenance_lbp || 0),
     };
 
-    try {
+    await dialog.submit(async () => {
       if (editing) await api.put(`/owner/plans/${editing}`, payload);
       else await api.post('/owner/plans', payload);
       setShowModal(false); load();
-    } catch (err) { setMsg({ type:'danger', text: err.response?.data?.error||'Failed' }); }
+    }, t.failed);
   };
 
   const handleDelete = async (id) => {
@@ -67,7 +71,7 @@ export function OwnerPlans() {
     <div>
       <div className="page-header">
         <h4 className="page-title">{t.plans}</h4>
-        <button className="btn btn-primary" onClick={() => { setEditing(null); setForm({generator_id:'',name:'',ampere:'',monthly_cost_lbp:'',maintenance_lbp:''}); setShowModal(true); }}>
+        <button className="btn btn-primary" onClick={() => { dialog.setNotice(null); setEditing(null); setForm({generator_id:'',name:'',ampere:'',monthly_cost_lbp:'',maintenance_lbp:''}); setShowModal(true); }}>
           <FiPlus /> {t.addPlan}
         </button>
       </div>
@@ -147,9 +151,10 @@ export function OwnerPlans() {
         </div>
       )}
 
-      <Modal show={showModal} onHide={() => setShowModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{editing ? t.edit : t.addPlan}</Modal.Title></Modal.Header>
+      <Modal show={showModal} onHide={closeDialog}>
+        <Modal.Header closeButton={!dialog.busy}><Modal.Title>{editing ? t.edit : t.addPlan}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={dialog.notice} />
           <form id="planForm" onSubmit={handleSubmit}>
             <div className="row g-3">
               <div className="col-12">
@@ -187,8 +192,8 @@ export function OwnerPlans() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="planForm" className="btn btn-primary" disabled={!form.generator_id}>{editing ? t.save : t.create}</button>
+          <button className="btn btn-secondary" onClick={closeDialog} disabled={dialog.busy}>{t.cancel}</button>
+          <button type="submit" form="planForm" className="btn btn-primary" disabled={dialog.busy || !form.generator_id}>{editing ? t.save : t.create}</button>
         </Modal.Footer>
       </Modal>
     </div>

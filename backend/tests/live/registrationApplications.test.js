@@ -8,10 +8,10 @@ after(()=>h.stopServer(ctx));
 const requestBody=(patch={})=>({full_name:'New Subscriber',username:'reg'+h.uid(),password:h.PASSWORD,phone:'+96171123456',generator_id:A.generator.id,location_address:'Beirut, building 12',...patch});
 async function apply(patch={}){
   const body=requestBody(patch);
-  const {generator_id,location_address,...account}=body;
+  const {generator_id,plan_id=generator_id===B.generator.id?B.plan.id:A.plan.id,location_address,...account}=body;
   const user=h.expectStatus(await ctx.call('POST','/api/auth/register',{body:account}),201,'register account without a provider');
   const token=await ctx.login(body.username);
-  h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id,location_address}}),201,'choose provider after login');
+  h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id,plan_id,location_address}}),201,'choose plan after login');
   return {body,user,token,id:user.application.id};
 }
 const assign=(a,body={},token=A.token)=>ctx.call('PUT',`/api/owner/registration-applications/${a.id}/assign-meter`,{token,body:{plan_id:A.plan.id,meter_number:'M'+h.uid(),...body}});
@@ -25,16 +25,16 @@ test('QA-LIVE-REG-009 account registration does not require any available destin
   assert.equal(dashboard.subscription,null);assert.equal(dashboard.registration_application.status,'unselected');assert.equal(dashboard.registration_application.generator_id,null);
   assert.equal((await ctx.call('POST','/api/subscriber/registration-application',{body:{generator_id:A.generator.id,location_address:'QA address'}})).status,401);
   assert.equal((await ctx.call('POST','/api/subscriber/registration-application',{token:A.token,body:{generator_id:A.generator.id,location_address:'QA address'}})).status,403);
-  const invalid=await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:2147483647,location_address:'QA address'}});assert.equal(invalid.status,409);
+  const invalid=await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:2147483647,plan_id:A.plan.id,location_address:'QA address'}});assert.equal(invalid.status,409);
   const still=h.expectStatus(await ctx.call('GET','/api/subscriber/dashboard',{token}),200);assert.equal(still.registration_application.status,'unselected');
-  const pending=h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:A.generator.id,location_address:'QA address',user_id:1}}),201);
+  const pending=h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:A.generator.id,plan_id:A.plan.id,location_address:'QA address',user_id:1}}),201);
   assert.equal(pending.user_id,user.id);assert.equal(pending.status,'pending');
 });
 
 test('QA-LIVE-REG-010 concurrent provider choices create exactly one pending application',async()=>{
   const {generator_id,location_address,...body}=requestBody();
   const user=h.expectStatus(await ctx.call('POST','/api/auth/register',{body}),201);const token=await ctx.login(body.username);
-  const responses=await Promise.all([A.generator.id,B.generator.id].map(id=>ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:id,location_address:'QA selection'}})));
+  const responses=await Promise.all([A,B].map(({generator,plan})=>ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id:generator.id,plan_id:plan.id,location_address:'QA selection'}})));
   assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
   const rows=await h.db.query('SELECT status,generator_id FROM registration_applications WHERE user_id=?',[user.id]);assert.equal(rows.length,1);assert.equal(rows[0].status,'pending');
 });
@@ -110,10 +110,40 @@ test('QA-LIVE-REG-006 concurrent duplicate registration yields one complete acco
 });
 test('QA-LIVE-REG-007 destination deactivation after registration leaves the application pending',async()=>{
   const gen=h.expectStatus(await ctx.call('POST','/api/owner/generators',{token:A.token,body:{name:'Closing area',location_name:'Beirut',total_kw:10}}),201);
-  const a=await apply({generator_id:gen.id});
+  const plan=h.expectStatus(await ctx.call('POST','/api/owner/plans',{token:A.token,body:{generator_id:gen.id,name:'Closing area plan',ampere:5}}),201);
+  const a=await apply({generator_id:gen.id,plan_id:plan.id});
   h.expectStatus(await ctx.call('DELETE',`/api/owner/generators/${gen.id}`,{token:A.token}),200);
-  const r=await assign(a);assert.equal(r.status,409);assert.equal(r.data.code,'DESTINATION_UNAVAILABLE');
+  const r=await assign(a,{plan_id:plan.id});assert.equal(r.status,409);assert.equal(r.data.code,'DESTINATION_UNAVAILABLE');
   const [row]=await h.db.query('SELECT status,subscriber_id FROM registration_applications WHERE id=?',[a.id]);assert.equal(row.status,'pending');assert.equal(row.subscriber_id,null);
+});
+
+test('available plans can be selected and the owner must activate the requested plan',async()=>{
+  const alternate=h.expectStatus(await ctx.call('POST','/api/owner/plans',{token:A.token,body:{generator_id:A.generator.id,name:'Family',ampere:15}}),201);
+  const archived=h.expectStatus(await ctx.call('POST','/api/owner/plans',{token:A.token,body:{generator_id:A.generator.id,name:'Archived',ampere:20}}),201);
+  h.expectStatus(await ctx.call('DELETE',`/api/owner/plans/${archived.id}`,{token:A.token}),200);
+  const {generator_id,location_address,...account}=requestBody();
+  const user=h.expectStatus(await ctx.call('POST','/api/auth/register',{body:account}),201);
+  const token=await ctx.login(account.username);
+  const destinations=h.expectStatus(await ctx.call('GET','/api/subscriber/registration-destinations',{token}),200);
+  assert.deepEqual(destinations.find(g=>g.id===generator_id).plans.map(p=>p.id),[A.plan.id,alternate.id]);
+  assert.ok(destinations.find(g=>g.id===B.generator.id).plans.some(p=>p.id===B.plan.id));
+  const submit=plan_id=>ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id,plan_id,location_address}});
+  for(const invalid of [undefined,archived.id,B.plan.id]) h.expectStatus(await submit(invalid),422);
+  const pending=h.expectStatus(await submit(alternate.id),201);
+  assert.equal(pending.requested_plan_id,alternate.id);
+  assert.equal(pending.requested_plan_name,'Family');
+  const ownerDetail=h.expectStatus(await ctx.call('GET',`/api/owner/registration-applications/${pending.id}`,{token:A.token}),200);
+  assert.equal(ownerDetail.application.requested_plan_id,alternate.id);
+  h.expectStatus(await assign({id:user.application.id}),422,'reject a different plan from the same generator');
+  h.expectStatus(await assign({id:user.application.id},{plan_id:alternate.id}),200);
+  const dashboard=h.expectStatus(await ctx.call('GET','/api/subscriber/dashboard',{token}),200);
+  assert.equal(dashboard.subscription.plan_id,alternate.id);
+});
+
+test('owners can still assign a plan to a pending application submitted before plan selection existed',async()=>{
+  const a=await apply();
+  await h.db.query('UPDATE registration_applications SET requested_plan_id=NULL WHERE id=?',[a.id]);
+  h.expectStatus(await assign(a),200);
 });
 
 test('QA-LIVE-REG-008 responsible owner can review and assign; other owners and non-staff cannot',async()=>{

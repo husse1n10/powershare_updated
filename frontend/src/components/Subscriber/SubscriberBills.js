@@ -5,6 +5,7 @@ import {useSearchParams} from 'react-router-dom';
 import api from '../../services/api';
 import {useLang} from '../../contexts/LangContext';
 import InvoicePrint from '../Shared/InvoicePrint';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 
 function statusClass(status){return `badge-${status==='partially_paid'?'unpaid':status}`;}
 
@@ -12,7 +13,8 @@ export default function SubscriberBills(){
   const {t}=useLang();
   const [bills,setBills]=useState([]);
   const [payBill,setPayBill]=useState(null);
-  const [openingCheckout,setOpeningCheckout]=useState(false);
+  const paymentDialog=useDialogSubmission();
+  const openingCheckout=paymentDialog.busy;
   const [confirmingCheckout,setConfirmingCheckout]=useState(false);
   const [params,setParams]=useSearchParams();
   const sessionId=params.get('stripe_session');
@@ -72,8 +74,7 @@ export default function SubscriberBills(){
 
   const pay=async e=>{
     e.preventDefault();
-    setOpeningCheckout(true);
-    try{
+    await paymentDialog.submit(async()=>{
       const {data}=await api.post(`/subscriber/bills/${payBill.id}/stripe-checkout`);
       if(data.url){
         window.location.assign(data.url);
@@ -81,12 +82,7 @@ export default function SubscriberBills(){
       }
       setPayBill(null);
       await showCheckoutStatus(data.status);
-    }catch(err){
-      setPayBill(null);
-      setMsg({type:'danger',text:err.response?.data?.error||t.failed});
-    }finally{
-      setOpeningCheckout(false);
-    }
+    },t.failed);
   };
 
   return <div>
@@ -109,7 +105,7 @@ export default function SubscriberBills(){
             <td><span className={statusClass(b.status)}>{b.status}</span></td>
             <td><div className="d-flex gap-2 flex-wrap">
               <button className="btn btn-sm btn-outline-primary" onClick={()=>openInvoice(b.id)} disabled={invoiceLoading}><FiEye/> {t.viewInvoice}</button>
-              {['unpaid','partially_paid'].includes(b.status)&&<button className="btn btn-sm btn-primary" onClick={()=>setPayBill(b)} disabled={openingCheckout||confirmingCheckout}><FiCreditCard/> {t.payByCard}</button>}
+              {['unpaid','partially_paid'].includes(b.status)&&<button className="btn btn-sm btn-primary" onClick={()=>{paymentDialog.setNotice(null);setPayBill(b);}} disabled={openingCheckout||confirmingCheckout}><FiCreditCard/> {t.payByCard}</button>}
             </div></td>
           </tr>)}
           {!loading&&!bills.length&&<tr><td colSpan="7" className="text-center text-muted p-4">{t.noBillsFound}</td></tr>}
@@ -121,6 +117,7 @@ export default function SubscriberBills(){
       <form onSubmit={pay}>
         <Modal.Header closeButton={!openingCheckout}><Modal.Title>{t.payByCard}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={paymentDialog.notice} />
           <div className="alert alert-info">{t.stripeTestPayment}</div>
           <div>{t.amountUsd} <strong>${Number(payBill?.remaining_balance_usd||0).toFixed(2)}</strong></div>
         </Modal.Body>

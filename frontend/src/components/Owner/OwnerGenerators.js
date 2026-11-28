@@ -5,6 +5,7 @@ import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { FiZap, FiEdit2, FiTrash2, FiPlus, FiUsers, FiActivity } from 'react-icons/fi';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 
 export default function OwnerGenerators() {
   const { t } = useLang();
@@ -12,6 +13,8 @@ export default function OwnerGenerators() {
   const [generators, setGenerators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const dialog = useDialogSubmission();
+  const closeDialog = () => { if (!dialog.busy) setShowModal(false); };
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name:'', location_name:'', total_kw:'', is_active:1 });
   const [msg, setMsg] = useState(null);
@@ -23,19 +26,19 @@ export default function OwnerGenerators() {
 
   useEffect(() => { load(); }, [load]);
 
-  const openCreate = () => { setEditing(null); setForm({ name:'', location_name:'', total_kw:'', is_active:1 }); setShowModal(true); };
-  const openEdit = (g) => { setEditing(g.id); setForm({ name:g.name||'', location_name:g.location_name||'', total_kw:g.total_kw??'', is_active:g.is_active?1:0 }); setShowModal(true); };
+  const openCreate = () => { dialog.setNotice(null); setEditing(null); setForm({ name:'', location_name:'', total_kw:'', is_active:1 }); setShowModal(true); };
+  const openEdit = (g) => { dialog.setNotice(null); setEditing(g.id); setForm({ name:g.name||'', location_name:g.location_name||'', total_kw:g.total_kw??'', is_active:g.is_active?1:0 }); setShowModal(true); };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    try {
+    await dialog.submit(async () => {
       const payload = { ...form, total_kw: form.total_kw===''?0:Number(form.total_kw), is_active: Number(form.is_active||0) };
       if (editing) await api.put(`/owner/generators/${editing}`, payload);
       else await api.post('/owner/generators', payload);
       setShowModal(false);
       setMsg({ type:'success', text: editing ? 'Generator updated' : 'Generator created' });
       load();
-    } catch (err) { setMsg({ type:'danger', text: err.response?.data?.error||'Failed' }); }
+    }, t.failed);
   };
 
   const handleDelete = async (id) => {
@@ -117,9 +120,10 @@ export default function OwnerGenerators() {
         </div>
       )}
 
-      <Modal show={showModal} onHide={() => setShowModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{editing ? t.edit : t.addGenerator}</Modal.Title></Modal.Header>
+      <Modal show={showModal} onHide={closeDialog}>
+        <Modal.Header closeButton={!dialog.busy}><Modal.Title>{editing ? t.edit : t.addGenerator}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={dialog.notice} />
           <form id="genForm" onSubmit={handleSubmit}>
             <div className="row g-3">
               <div className="col-12">
@@ -145,8 +149,8 @@ export default function OwnerGenerators() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="genForm" className="btn btn-primary">{editing ? t.save : t.create}</button>
+          <button className="btn btn-secondary" onClick={closeDialog} disabled={dialog.busy}>{t.cancel}</button>
+          <button type="submit" form="genForm" className="btn btn-primary" disabled={dialog.busy}>{editing ? t.save : t.create}</button>
         </Modal.Footer>
       </Modal>
     </div>

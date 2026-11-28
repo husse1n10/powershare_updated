@@ -9,6 +9,7 @@ import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { getCurrentMonthYearUtcPlus2 } from '../../utils/timezone';
 import AppSelect from '../Shared/AppSelect';
 import PhoneField from '../Shared/PhoneField';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 import AdminPeriodPicker from './AdminPeriodPicker';
 import AdminDashboardCharts from './AdminDashboardCharts';
 import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiEdit2, FiToggleLeft, FiToggleRight, FiSave, FiShield, FiUser } from 'react-icons/fi';
@@ -123,7 +124,10 @@ export function AdminUsers() {
   });
   const [showModal, setShowModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const createDialog = useDialogSubmission();
+  const editDialog = useDialogSubmission();
+  const closeCreate = () => { if (!createDialog.busy) setShowModal(false); };
+  const closeEdit = () => { if (!editDialog.busy) setShowEditModal(false); };
   const [editForm, setEditForm] = useState({
     id: null,
     full_name: '',
@@ -165,7 +169,7 @@ export function AdminUsers() {
   }, [load]);
   const handleCreate = async e => {
     e.preventDefault();
-    try {
+    await createDialog.submit(async () => {
       await api.post('/admin/users', form);
       setShowModal(false);
       setMsg({
@@ -173,12 +177,7 @@ export function AdminUsers() {
         text: 'User created'
       });
       load();
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed'
-      });
-    }
+    }, t.failed);
   };
   const openEdit = u => {
     if (u.role === 'admin') {
@@ -188,6 +187,7 @@ export function AdminUsers() {
       });
       return;
     }
+    editDialog.setNotice(null);
     setEditForm({
       id: u.id,
       full_name: u.full_name || '',
@@ -203,8 +203,7 @@ export function AdminUsers() {
   const handleSaveEdit = async e => {
     e.preventDefault();
     if (!editForm.id) return;
-    setSavingEdit(true);
-    try {
+    await editDialog.submit(async () => {
       const payload = {
         full_name: editForm.full_name.trim(),
         username: editForm.username.trim(),
@@ -220,14 +219,7 @@ export function AdminUsers() {
         text: 'User updated'
       });
       load();
-    } catch (err) {
-      setMsg({
-        type: 'danger',
-        text: err.response?.data?.error || 'Failed'
-      });
-    } finally {
-      setSavingEdit(false);
-    }
+    }, t.failed);
   };
   const handleToggle = async u => {
     if (u.role === 'admin') {
@@ -248,7 +240,7 @@ export function AdminUsers() {
   return <div>
       <div className="page-header">
         <span className="text-muted small">{total} {t.users}</span>
-        <button className="btn btn-primary" onClick={() => { setForm(EMPTY_USER_FORM); setShowModal(true); }}><FiPlus /><UiText> Create User</UiText></button>
+        <button className="btn btn-primary" onClick={() => { createDialog.setNotice(null); setForm(EMPTY_USER_FORM); setShowModal(true); }}><FiPlus /><UiText> Create User</UiText></button>
       </div>
 
       {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}><UiText>{msg.text}</UiText><button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
@@ -429,9 +421,10 @@ export function AdminUsers() {
           </>}
       </div>
 
-      <Modal show={showModal} onHide={() => setShowModal(false)}>
-        <Modal.Header closeButton><Modal.Title><UiText>Create User</UiText></Modal.Title></Modal.Header>
+      <Modal show={showModal} onHide={closeCreate}>
+        <Modal.Header closeButton={!createDialog.busy}><Modal.Title><UiText>Create User</UiText></Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={createDialog.notice} />
           <form id="adminCreateForm" onSubmit={handleCreate}>
             <div className="row g-3">
               <div className="col-12 col-sm-6"><label className="form-label">{t.fullName} *</label><input className="form-control" value={form.full_name} onChange={e => setForm(f => ({
@@ -468,14 +461,17 @@ export function AdminUsers() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="adminCreateForm" className="btn btn-primary"><FiPlus /> {t.create}</button>
+          <button className="btn btn-secondary" onClick={closeCreate} disabled={createDialog.busy}>{t.cancel}</button>
+          <button type="submit" form="adminCreateForm" className="btn btn-primary" disabled={createDialog.busy}>
+            {createDialog.busy ? t.loading : <><FiPlus /> {t.create}</>}
+          </button>
         </Modal.Footer>
       </Modal>
 
-      <Modal show={showEditModal} onHide={() => setShowEditModal(false)}>
-        <Modal.Header closeButton><Modal.Title>{t.edit}<UiText> User</UiText></Modal.Title></Modal.Header>
+      <Modal show={showEditModal} onHide={closeEdit}>
+        <Modal.Header closeButton={!editDialog.busy}><Modal.Title>{t.edit}<UiText> User</UiText></Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={editDialog.notice} />
           <form id="adminEditForm" onSubmit={handleSaveEdit}>
             <div className="row g-3">
               <div className="col-12 col-sm-6">
@@ -528,9 +524,9 @@ export function AdminUsers() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowEditModal(false)}>{t.cancel}</button>
-          <button type="submit" form="adminEditForm" className="btn btn-primary" disabled={savingEdit}>
-            {savingEdit ? <span className="spinner-border spinner-border-sm" /> : <><FiSave /> {t.save}</>}
+          <button className="btn btn-secondary" onClick={closeEdit} disabled={editDialog.busy}>{t.cancel}</button>
+          <button type="submit" form="adminEditForm" className="btn btn-primary" disabled={editDialog.busy}>
+            {editDialog.busy ? <span className="spinner-border spinner-border-sm" /> : <><FiSave /> {t.save}</>}
           </button>
         </Modal.Footer>
       </Modal>

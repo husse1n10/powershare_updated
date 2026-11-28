@@ -97,19 +97,26 @@ test('FR-001 failed login displays a generic error and keeps the sign-in page', 
   expect(document.querySelector('.alert-danger').textContent).toContain('Invalid credentials'); expect(document.body.textContent).not.toContain('Wrong123!');
 });
 
-test('FR-002 no available generators is an onboarding state after account creation', async () => {
+test('FR-002 no available plans is an onboarding state after account creation', async () => {
   await render(<PendingApplication application={{ status: 'unselected' }} onRefresh={jest.fn()} />);
   expect(api.get).toHaveBeenCalledWith('/subscriber/registration-destinations');
   expect(document.body.textContent).toContain('Your account is ready');
-  expect(document.body.textContent).toContain('No service areas');
+  expect(document.body.textContent).toContain('No subscription plans are available');
 });
 
-test('FR-002 a signed-in subscriber selects the provider and installation address', async () => {
-  api.get.mockResolvedValue({ data: [{ id: 7, name: 'QA Generator', location_name: 'QA area', provider_name: 'QA Provider' }] });
+test('FR-002 a signed-in subscriber sees plans by generator and applies for the selected plan', async () => {
+  api.get.mockResolvedValue({ data: [
+    { id: 7, name: 'QA Generator', location_name: 'QA area', provider_name: 'QA Provider', plans: [{ id: 19, name: 'Family', ampere: '10.00' }, { id: 20, name: 'Basic', ampere: '5.00' }] },
+    { id: 8, name: 'Other Generator', location_name: 'Other area', plans: [{ id: 21, name: 'Basic', ampere: '5.00' }] },
+  ] });
   const refreshed = jest.fn(); await render(<PendingApplication application={{ status: 'unselected' }} onRefresh={refreshed} />);
-  await change(document.querySelector('#application-generator'), '7'); await change(document.querySelector('#application-address'), 'QA installation address');
+  const select = document.querySelector('#application-plan');
+  expect([...select.querySelectorAll('optgroup')].map(group => group.label)).toEqual(['QA area — QA Generator — QA Provider', 'Other area — Other Generator']);
+  expect([...select.options].map(option => option.value)).toEqual(['', '19', '20', '21']);
+  expect(document.querySelector('form button').disabled).toBe(true);
+  await change(select, '21'); await change(document.querySelector('#application-address'), 'QA installation address');
   await submit(document.querySelector('form'));
-  expect(api.post).toHaveBeenCalledWith('/subscriber/registration-application', { generator_id: 7, location_address: 'QA installation address' });
+  expect(api.post).toHaveBeenCalledWith('/subscriber/registration-application', { generator_id: 8, plan_id: 21, location_address: 'QA installation address' });
   expect(refreshed).toHaveBeenCalledTimes(1);
 });
 

@@ -22,7 +22,7 @@ function applicationInput(data={}){
   const location_address=String(data.location_address||'').trim();
   if(location_address.length<2||location_address.length>400)throw new AppError('Installation address must be between 2 and 400 characters',422,'INVALID_ADDRESS');
   if(data.meter_number)throw new AppError('Only staff can assign a meter number',422,'METER_ASSIGNMENT_STAFF_ONLY');
-  return {generator_id:positiveId(data.generator_id,'Generator'),location_address};
+  return {generator_id:positiveId(data.generator_id,'Generator'),plan_id:positiveId(data.plan_id,'Plan'),location_address};
 }
 function assignmentInput(data={}){
   const meter_number=String(data.meter_number||'').trim();

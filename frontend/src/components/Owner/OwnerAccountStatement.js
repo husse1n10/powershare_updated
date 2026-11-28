@@ -7,6 +7,7 @@ import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { printInvoiceDirect } from '../Shared/InvoicePrint';
 import AppSelect from '../Shared/AppSelect';
+import DialogNotice from '../Shared/DialogNotice';
 
 const PAGE_SIZE = 20;
 
@@ -45,6 +46,7 @@ export default function OwnerAccountStatement() {
   const [bills, setBills] = useState([]);
   const [page, setPage] = useState(1);
   const [combiningKey, setCombiningKey] = useState('');
+  const [combineNotice, setCombineNotice] = useState(null);
   const [showCombineModal, setShowCombineModal] = useState(false);
   const [combineTarget, setCombineTarget] = useState(null);
   const [selectedCombineIds, setSelectedCombineIds] = useState([]);
@@ -146,12 +148,20 @@ export default function OwnerAccountStatement() {
   }, [bills, MONTHS, fallbackUsdRate]);
 
   const openCombineModal = (group) => {
+    setCombineNotice(null);
     const initialIds = Array.isArray(group?.entries)
       ? group.entries.map((entry) => Number(entry.id)).filter((id) => Number.isInteger(id) && id > 0)
       : [];
     setCombineTarget(group || null);
     setSelectedCombineIds(initialIds);
     setShowCombineModal(true);
+  };
+
+  const closeCombine = () => {
+    if (combiningKey) return;
+    setShowCombineModal(false);
+    setCombineTarget(null);
+    setSelectedCombineIds([]);
   };
 
   const handleToggleCombineId = (billId) => {
@@ -164,7 +174,7 @@ export default function OwnerAccountStatement() {
 
   const handleCombineConfirm = async () => {
     const group = combineTarget;
-    if (!group?.key) return;
+    if (!group?.key || combiningKey) return;
     const ids = Array.from(new Set(
       selectedCombineIds
         .map((value) => Number(value))
@@ -180,6 +190,7 @@ export default function OwnerAccountStatement() {
       intent: 'warning',
     });
     if (!approved) return;
+    setCombineNotice(null);
 
     const autoPrintWindow = window.open('', '_blank');
     if (autoPrintWindow) {
@@ -225,7 +236,7 @@ export default function OwnerAccountStatement() {
       await load();
     } catch (err) {
       try { if (autoPrintWindow) autoPrintWindow.close(); } catch (_) {}
-      setMsg({ type: 'danger', text: err.response?.data?.error || 'Failed to combine bills' });
+      setCombineNotice({ type: 'danger', text: err.response?.data?.error || 'Failed to combine bills' });
     } finally {
       setCombiningKey('');
     }
@@ -468,17 +479,14 @@ export default function OwnerAccountStatement() {
 
       <Modal
         show={showCombineModal}
-        onHide={() => {
-          setShowCombineModal(false);
-          setCombineTarget(null);
-          setSelectedCombineIds([]);
-        }}
+        onHide={closeCombine}
         centered
       >
-        <Modal.Header closeButton>
+        <Modal.Header closeButton={!combiningKey}>
           <Modal.Title>{t.combineUnpaidBills}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={combineNotice} />
           <div style={{ fontSize: '0.9rem', color: 'var(--text)', fontWeight: 700, marginBottom: 8 }}>
             {combineTarget?.subscriber_name || '-'}
           </div>
@@ -518,11 +526,8 @@ export default function OwnerAccountStatement() {
         <Modal.Footer>
           <button
             className="btn btn-secondary"
-            onClick={() => {
-              setShowCombineModal(false);
-              setCombineTarget(null);
-              setSelectedCombineIds([]);
-            }}
+            onClick={closeCombine}
+            disabled={!!combiningKey}
           >
             {t.cancel}
           </button>

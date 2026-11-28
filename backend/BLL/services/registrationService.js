@@ -18,7 +18,7 @@ async function register(data,req){
 async function apply(userId,data,req){
   const input=applicationInput(data);
   const result=await repo.chooseDestination(userId,input);
-  if(req)await audit.logFromRequest(req,'SUBSCRIBER_APPLICATION_SUBMITTED','registration_application',result.id,{user_id:userId,generator_id:input.generator_id});
+  if(req)await audit.logFromRequest(req,'SUBSCRIBER_APPLICATION_SUBMITTED','registration_application',result.id,{user_id:userId,generator_id:input.generator_id,plan_id:input.plan_id});
   // A notification delivery failure must not report a committed registration as failed.
   try{await notifications.notifyUser(result.owner_user_id,'system','New subscriber application',`${result.full_name} applied to your generator and is awaiting meter assignment.`,'/owner/applications');}catch(err){console.error('Owner application notification failed:',err.message);}
   return repo.getByUserId(userId);
@@ -36,4 +36,4 @@ async function assign(id,data,req){
   try{await notifications.notifyUser(result.user_id,'system','Meter assigned',`Your meter number is ${result.meter_number}. View your subscription in your dashboard.`,'/subscriber');}catch(err){console.error('Meter assignment notification failed:',err.message);}
   return result;
 }
-module.exports={register,apply,detail,assign,listDestinations:repo.listDestinations,listApplications:repo.listApplications,applicationForUser:repo.getByUserId};
+module.exports={register,apply,detail,assign,listDestinations:repo.listDestinations,listDestinationsWithPlans:repo.listDestinationsWithPlans,listApplications:repo.listApplications,applicationForUser:repo.getByUserId};

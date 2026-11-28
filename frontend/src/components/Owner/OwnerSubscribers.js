@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal } from 'react-bootstrap';
 import api from '../../services/api';
 import PhoneField from '../Shared/PhoneField';
+import DialogNotice, { useDialogSubmission } from '../Shared/DialogNotice';
 import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiUserX, FiUserCheck, FiKey } from 'react-icons/fi';
@@ -24,6 +25,11 @@ export default function OwnerSubscribers() {
   const [page, setPage] = useState(1);
   const [showModal, setShowModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const createDialog = useDialogSubmission();
+  const editDialog = useDialogSubmission();
+  const accountDialog = useDialogSubmission();
+  const closeCreate = () => { if (!createDialog.busy) setShowModal(false); };
+  const closeEdit = () => { if (!editDialog.busy) setShowEditModal(false); };
   const [editingSubscriber, setEditingSubscriber] = useState(null);
   const [msg, setMsg] = useState(null);
   const [form, setForm] = useState({
@@ -39,7 +45,7 @@ export default function OwnerSubscribers() {
   const [editMainMeterPickerValue, setEditMainMeterPickerValue] = useState('');
   const [accountSubscriber, setAccountSubscriber] = useState(null);
   const [accountForm, setAccountForm] = useState({ username:'', password:'' });
-  const [accountBusy, setAccountBusy] = useState(false);
+  const accountBusy = accountDialog.busy;
 
   const planOptions = useMemo(
     () => (plans || []).map((p) => ({
@@ -107,18 +113,18 @@ export default function OwnerSubscribers() {
     e.preventDefault();
     const selectedPlan = findPlanOption(planPickerValue || form.plan_id);
     if (!selectedPlan) {
-      setMsg({ type:'danger', text:'Please select a valid plan from the list.' });
+      createDialog.setNotice({ type:'danger', text:'Please select a valid plan from the list.' });
       return;
     }
 
     const mainMeterRaw = String(mainMeterPickerValue || '').trim();
     const selectedMainMeter = findMainMeterOption(mainMeterRaw || form.main_meter_id);
     if (mainMeterRaw && !selectedMainMeter) {
-      setMsg({ type:'danger', text:'Please select a valid main electricity meter from the list.' });
+      createDialog.setNotice({ type:'danger', text:'Please select a valid main electricity meter from the list.' });
       return;
     }
 
-    try {
+    await createDialog.submit(async () => {
       await api.post('/owner/subscribers/create', {
         ...form,
         plan_id: selectedPlan.id,
@@ -129,10 +135,11 @@ export default function OwnerSubscribers() {
       setShowModal(false);
       setMsg({ type:'success', text:'Subscriber created successfully.' });
       load();
-    } catch (err) { setMsg({ type:'danger', text: err.response?.data?.error||'Failed' }); }
+    }, t.failed);
   };
 
   const openEditModal = (s) => {
+    editDialog.setNotice(null);
     const matchedMainMeter = mainMeterOptions.find((option) => option.id === String(s.main_meter_id || ''));
     setEditingSubscriber(s);
     setEditForm({
@@ -156,11 +163,11 @@ export default function OwnerSubscribers() {
     const editMainMeterRaw = String(editMainMeterPickerValue || '').trim();
     const selectedEditMainMeter = findMainMeterOption(editMainMeterRaw || editForm.main_meter_id);
     if (editMainMeterRaw && !selectedEditMainMeter) {
-      setMsg({ type:'danger', text:'Please select a valid main electricity meter from the list.' });
+      editDialog.setNotice({ type:'danger', text:'Please select a valid main electricity meter from the list.' });
       return;
     }
 
-    try {
+    await editDialog.submit(async () => {
       await api.put(`/owner/subscribers/${editingSubscriber.subscriber_id}`, {
         ...editForm,
         main_meter_id: selectedEditMainMeter ? selectedEditMainMeter.id : null,
@@ -170,7 +177,7 @@ export default function OwnerSubscribers() {
       setShowEditModal(false);
       setMsg({ type:'success', text:'Subscriber updated.' });
       load();
-    } catch (err) { setMsg({ type:'danger', text: err.response?.data?.error||'Failed' }); }
+    }, t.failed);
   };
 
   const handleEnd = async (id) => {
@@ -211,6 +218,7 @@ export default function OwnerSubscribers() {
 
 
   const openAccountModal = (subscriber) => {
+    accountDialog.setNotice(null);
     setAccountSubscriber(subscriber);
     const base = String(subscriber.full_name || '').toLowerCase().replace(/[^a-z0-9]+/g,'.').replace(/^\.|\.$/g,'');
     setAccountForm({ username: base || `subscriber${subscriber.subscriber_id}`, password:'' });
@@ -219,16 +227,13 @@ export default function OwnerSubscribers() {
   const handleCreateAccount = async (e) => {
     e.preventDefault();
     if (!accountSubscriber) return;
-    setAccountBusy(true);
-    try {
+    await accountDialog.submit(async () => {
       await api.post(`/owner/subscribers/${accountSubscriber.subscriber_id}/account`, accountForm);
       setMsg({ type:'success', text:'Subscriber portal account created.' });
       setAccountSubscriber(null);
       setAccountForm({ username:'', password:'' });
       await load();
-    } catch (err) {
-      setMsg({ type:'danger', text: err.response?.data?.error || 'Failed to create subscriber account.' });
-    } finally { setAccountBusy(false); }
+    }, 'Failed to create subscriber account.');
   };
 
   const resetForm = () => {
@@ -258,7 +263,7 @@ export default function OwnerSubscribers() {
     <div>
       <div className="page-header">
         <h4 className="page-title">{t.subscribers}</h4>
-        <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>
+        <button className="btn btn-primary" onClick={() => { createDialog.setNotice(null); resetForm(); setShowModal(true); }}>
           <FiPlus /> {t.createSubscriber}
         </button>
       </div>
@@ -381,9 +386,10 @@ export default function OwnerSubscribers() {
       </div>
 
       {/* Create Modal */}
-      <Modal show={showModal} onHide={() => setShowModal(false)} size="lg">
-        <Modal.Header closeButton><Modal.Title>{t.createSubscriber}</Modal.Title></Modal.Header>
+      <Modal show={showModal} onHide={closeCreate} size="lg">
+        <Modal.Header closeButton={!createDialog.busy}><Modal.Title>{t.createSubscriber}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={createDialog.notice} />
           <form id="subForm" onSubmit={handleCreate}>
             <div className="row g-3">
               <div className="col-12 col-sm-6">
@@ -504,15 +510,16 @@ export default function OwnerSubscribers() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="subForm" className="btn btn-primary">{t.createAndAssign}</button>
+          <button className="btn btn-secondary" onClick={closeCreate} disabled={createDialog.busy}>{t.cancel}</button>
+          <button type="submit" form="subForm" className="btn btn-primary" disabled={createDialog.busy}>{t.createAndAssign}</button>
         </Modal.Footer>
       </Modal>
 
       {/* Edit Modal */}
-      <Modal show={showEditModal} onHide={() => setShowEditModal(false)} size="lg">
-        <Modal.Header closeButton><Modal.Title>{t.editSubscriber}</Modal.Title></Modal.Header>
+      <Modal show={showEditModal} onHide={closeEdit} size="lg">
+        <Modal.Header closeButton={!editDialog.busy}><Modal.Title>{t.editSubscriber}</Modal.Title></Modal.Header>
         <Modal.Body>
+          <DialogNotice notice={editDialog.notice} />
           <form id="editSubForm" onSubmit={handleEdit}>
             <div className="row g-3">
               <div className="col-12 col-sm-6">
@@ -607,15 +614,16 @@ export default function OwnerSubscribers() {
           </form>
         </Modal.Body>
         <Modal.Footer>
-          <button className="btn btn-secondary" onClick={() => setShowEditModal(false)}>{t.cancel}</button>
-          <button type="submit" form="editSubForm" className="btn btn-primary">{t.saveChanges}</button>
+          <button className="btn btn-secondary" onClick={closeEdit} disabled={editDialog.busy}>{t.cancel}</button>
+          <button type="submit" form="editSubForm" className="btn btn-primary" disabled={editDialog.busy}>{t.saveChanges}</button>
         </Modal.Footer>
       </Modal>
 
       <Modal show={!!accountSubscriber} onHide={() => !accountBusy && setAccountSubscriber(null)} centered>
         <form onSubmit={handleCreateAccount}>
-          <Modal.Header closeButton><Modal.Title>Create Subscriber Portal Account</Modal.Title></Modal.Header>
+          <Modal.Header closeButton={!accountBusy}><Modal.Title>Create Subscriber Portal Account</Modal.Title></Modal.Header>
           <Modal.Body>
+            <DialogNotice notice={accountDialog.notice} />
             <div className="alert alert-info">Create login credentials for <b>{accountSubscriber?.full_name}</b>. This links the portal account to the existing subscriber record.</div>
             <div className="mb-3"><label className="form-label">Username</label><input className="form-control" minLength={3} pattern="[A-Za-z0-9_.-]+" value={accountForm.username} onChange={e=>setAccountForm(f=>({...f,username:e.target.value}))} required autoFocus /></div>
             <div className="mb-2"><label className="form-label">Temporary Password</label><input type="password" className="form-control" minLength={8} maxLength={72} pattern={PASSWORD_PATTERN} value={accountForm.password} onChange={e=>setAccountForm(f=>({...f,password:e.target.value}))} required /></div>
