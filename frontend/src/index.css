@@ -704,16 +704,16 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 .alert-info     { --alert-accent: var(--info); background: var(--info-bg); border-color: rgba(2,132,199,0.2); color: var(--info); }
 .alert a { color: inherit; }
 .alert-dismissible { padding-right: 42px; position: relative; }
-.btn-close {
+.alert-dismissible > .btn-close {
   position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
   width: 22px; height: 22px; border-radius: 50%;
   background: rgba(0,0,0,0.06); border: 1px solid rgba(0,0,0,0.1);
   color: currentColor; cursor: pointer; font-size: 0.8rem; opacity: 0.6;
   padding: 0; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
 }
-.btn-close:hover { opacity: 1; }
+.alert-dismissible > .btn-close:hover { opacity: 1; }
 [dir="rtl"] .alert-dismissible { padding-right: 18px; padding-left: 42px; }
-[dir="rtl"] .btn-close { right: auto; left: 10px; }
+[dir="rtl"] .alert-dismissible > .btn-close { right: auto; left: 10px; }
 [dir="rtl"] .alert::before { left: auto; right: 0; border-radius: 0 4px 4px 0; }
 
 /* â”€â”€ MODAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
@@ -726,7 +726,13 @@ textarea.form-control { resize: vertical; min-height: 80px; }
   border-bottom: 1px solid var(--border); padding: 14px 18px;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
-.modal-header .btn-close { position: static; }
+.modal-header .btn-close {
+  flex-shrink: 0;
+  margin: 0;
+  margin-inline-start: auto;
+  opacity: 0.8;
+}
+.modal-header .btn-close:hover, .modal-header .btn-close:focus-visible { opacity: 1; }
 .modal-title { font-size: 0.93rem; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
 .modal-body { padding: 18px; background: var(--surface); }
 .modal-footer {
@@ -958,10 +964,28 @@ textarea.form-control { resize: vertical; min-height: 80px; }
 @media print {
   .no-print { display: none !important; }
   body { background: #fff; color: #000; }
-  .sidebar, .topbar, .sidebar-overlay { display: none !important; }
+  .sidebar, .topbar, .sidebar-overlay, .skip-link { display: none !important; }
   .main-wrapper, [dir="rtl"] .main-wrapper { margin: 0 !important; }
   .page-content { padding: 0; }
   .invoice-container { max-width: 100%; padding: 0; }
+  .report-page .no-print { display: none !important; }
+  .report-page .report-metrics > * { width: 33.333333%; }
+  .report-page .stat-card, .report-page tr { break-inside: avoid; }
+  .report-page .stat-card { padding: 8px; box-shadow: none; }
+  .report-page .table-card, .report-page .table-responsive { overflow: visible; }
+  .report-page .table-card { border-radius: 0; box-shadow: none; }
+  .report-page .table-card > .p-3 { break-after: avoid; }
+  .report-page .table-responsive > table { min-width: 0; }
+  .report-page thead { display: table-header-group; }
+  .report-page .table th, .report-page .table td {
+    padding: 5pt;
+    color: #000 !important;
+    font-size: 9pt;
+    white-space: normal;
+  }
+  .report-page .table td { overflow-wrap: anywhere; }
+  .report-page .report-fees th:last-child,
+  .report-page .report-fees td:last-child { white-space: nowrap; }
 }
 
 /* â”€â”€ SCROLLBAR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */

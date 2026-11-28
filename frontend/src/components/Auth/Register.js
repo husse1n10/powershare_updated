@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import PhoneField from '../Shared/PhoneField';
 import { useLang } from '../../contexts/LangContext';
 import { PASSWORD_PATTERN } from '../../utils/passwordPolicy';
 
@@ -31,7 +32,7 @@ export default function Register() {
       <div className="row g-3">
         <div className="col-sm-6"><label htmlFor="register-name" className="form-label">{t.fullName}</label><input id="register-name" name="full_name" className="form-control" required minLength={2} maxLength={150} autoComplete="name" value={form.full_name} onChange={update} /></div>
         <div className="col-sm-6"><label htmlFor="register-username" className="form-label">{t.username}</label><input id="register-username" name="username" className="form-control" required minLength={3} maxLength={80} pattern="[A-Za-z0-9_.\-]+" autoComplete="username" value={form.username} onChange={update} /></div>
-        <div className="col-sm-6"><label htmlFor="register-phone" className="form-label">{t.phone}</label><input id="register-phone" name="phone" type="tel" className="form-control" required pattern="[+]961[0-9]{6,10}" autoComplete="tel" value={form.phone} onChange={update} /></div>
+        <div className="col-sm-6"><PhoneField id="register-phone" required value={form.phone} onChange={update} /></div>
         <div className="col-sm-6"><label htmlFor="register-email" className="form-label">{t.email} ({t.optional || 'optional'})</label><input id="register-email" name="email" type="email" maxLength={150} className="form-control" autoComplete="email" value={form.email} onChange={update} /></div>
         <div className="col-sm-6"><label htmlFor="register-password" className="form-label">{t.password}</label><input id="register-password" name="password" type="password" className="form-control" required minLength={8} maxLength={72} pattern={PASSWORD_PATTERN} title={t.strongPasswordHelp} aria-describedby="register-password-help" autoComplete="new-password" value={form.password} onChange={update} /><small id="register-password-help" className="text-muted">{t.strongPasswordHelp}</small></div>
         <div className="col-sm-6"><label htmlFor="register-language" className="form-label">{t.language}</label><select id="register-language" name="preferred_language" className="form-select" value={form.preferred_language} onChange={update}><option value="en">English</option><option value="ar">العربية</option></select></div>

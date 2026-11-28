@@ -21,7 +21,7 @@
   {
     "id": "FR-002",
     "title": "Account Registration and Creation",
-    "description": "Subscribers create an account first without choosing a provider or address, sign in, then select an active generator and installation address. The responsible owner or administrator assigns the subscriber meter and plan.",
+    "description": "Subscribers create an account first without choosing a provider or address, sign in, then select an active generator and installation address. The responsible generator owner assigns the subscriber meter and plan.",
     "status": "implemented",
     "implementation": [
       "backend/PL/routes/authRoutes.js",
@@ -33,7 +33,7 @@
       "backend/BLL/services/registrationService.js",
       "backend/DAL/repositories/registrationRepository.js",
       "backend/database/migrations/002_subscriber_applications.sql",
-      "frontend/src/components/Admin/AdminApplications.js",
+      "frontend/src/components/Owner/OwnerApplications.js",
       "frontend/src/components/Subscriber/PendingApplication.js",
       "backend/PL/routes/ownerRoutes.js",
       "backend/PL/controllers/ownerController.js",
@@ -756,7 +756,7 @@
   {
     "id": "FR-040",
     "title": "Support Tickets",
-    "description": "Users create/reply to support tickets; authorized users update status",
+    "description": "Owners, collectors and subscribers use support tickets. Owners manage ticket status for their generators.",
     "status": "implemented",
     "implementation": [
       "backend/BLL/services/supportService.js",
@@ -775,7 +775,7 @@
   {
     "id": "FR-041",
     "title": "Reports and Analytics",
-    "description": "Admin/owner summary reports expose operational and financial indicators",
+    "description": "Admin reports show operational counts and per-subscriber platform fees. Owner reports show generator billing, payments and outstanding accounts.",
     "status": "implemented",
     "implementation": [
       "backend/BLL/services/adminService.js",

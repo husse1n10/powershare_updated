@@ -2,6 +2,7 @@ import { PASSWORD_PATTERN } from '../../utils/passwordPolicy';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal } from 'react-bootstrap';
 import api from '../../services/api';
+import PhoneField from '../Shared/PhoneField';
 import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiUserX, FiUserCheck, FiKey } from 'react-icons/fi';
@@ -390,15 +391,7 @@ export default function OwnerSubscribers() {
                 <input className="form-control" value={form.full_name} onChange={e=>setForm(f=>({...f,full_name:e.target.value}))} required autoFocus />
               </div>
               <div className="col-12 col-sm-6">
-                <label className="form-label">{t.phone}</label>
-                <input
-                  className="form-control"
-                  value={form.phone}
-                  onChange={e=>setForm(f=>({...f,phone:e.target.value}))}
-                  placeholder="+961XXXXXXXX"
-                  pattern="[+]961[0-9]{6,10}"
-                  title="Must start with +961"
-                />
+                <PhoneField value={form.phone} onChange={e=>setForm(f=>({...f,phone:e.target.value}))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.locationAddress} *</label>
@@ -527,15 +520,7 @@ export default function OwnerSubscribers() {
                 <input className="form-control" value={editForm.full_name} onChange={e=>setEditForm(f=>({...f,full_name:e.target.value}))} required autoFocus />
               </div>
               <div className="col-12 col-sm-6">
-                <label className="form-label">{t.phone}</label>
-                <input
-                  className="form-control"
-                  value={editForm.phone}
-                  onChange={e=>setEditForm(f=>({...f,phone:e.target.value}))}
-                  placeholder="+961XXXXXXXX"
-                  pattern="[+]961[0-9]{6,10}"
-                  title="Must start with +961"
-                />
+                <PhoneField value={editForm.phone} onChange={e=>setEditForm(f=>({...f,phone:e.target.value}))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.locationAddress} *</label>

@@ -29,9 +29,10 @@ test('QA-AUTH-008 account and application are created in one destination-bound t
   assert.match(authService,/registrationService/);
 });
 
-test('QA-AUTH-009 staff assignment is scoped and guarded against duplicate profiles and wrong-generator plans',()=>{
-  assert.match(registrationService,/\['admin','owner'\]\.includes/);
-  assert.match(registrationService,/req\.user\.role==='owner'\?req\.user\.id:null/);
+test('QA-AUTH-009 owner assignment is scoped and guarded against duplicate profiles and wrong-generator plans',()=>{
+  assert.match(registrationService,/req\?\.user\?\.role!=='owner'/);
+  assert.match(registrationService,/repo\.assignMeter\(id,input,req\.user\.id,/);
+  assert.match(registrationRepo,/WHERE a\.id=\? AND go\.user_id=\? FOR UPDATE/);
   assert.match(registrationRepo,/APPLICATION_ALREADY_ASSIGNED/);
   assert.match(registrationRepo,/APPLICATION_PLAN_MISMATCH/);
   assert.match(registrationRepo,/ACCOUNT_ALREADY_LINKED/);

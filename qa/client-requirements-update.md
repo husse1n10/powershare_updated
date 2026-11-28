@@ -5,7 +5,7 @@
 1. A visitor creates a subscriber account using their name, username, phone, optional email, preferred language and strong password.
 2. They sign in immediately, even when no provider is currently available.
 3. On their signed-in dashboard they choose an active generator/service area and enter an installation address.
-4. The application becomes pending. The owning generator staff or administrator assigns the subscriber meter and an eligible plan.
+4. The application becomes pending. The responsible generator owner assigns the subscriber meter and an eligible plan.
 5. The subscriber gains the active subscription dashboard after assignment.
 
 Provider choice is an authenticated, one-time transition. Concurrent submissions cannot create duplicate applications. Client-supplied user/owner IDs cannot select another account. Previously pending and assigned applications retain their state.

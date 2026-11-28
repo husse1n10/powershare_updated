@@ -18,7 +18,12 @@ async function updateMainMeter(ownerId,id,d){await query('UPDATE owner_main_mete
 async function removeMainMeter(ownerId,id){return query('UPDATE owner_main_meters SET is_active=0 WHERE id=? AND owner_id=?',[id,ownerId]);}
 async function listPlans(ownerId){return query(`SELECT p.*,g.name generator_name FROM plans p JOIN generators g ON g.id=p.generator_id WHERE g.owner_id=? ORDER BY g.name,p.ampere`,[ownerId]);}
 async function findPlan(ownerId,id){return queryOne('SELECT p.*,g.owner_id,g.name generator_name FROM plans p JOIN generators g ON g.id=p.generator_id WHERE p.id=? AND g.owner_id=?',[id,ownerId]);}
-async function createPlan(ownerId,d){const g=await findById(ownerId,d.generator_id);if(!g)return null;const r=await query('INSERT INTO plans(generator_id,name,ampere,monthly_cost_lbp,maintenance_lbp,is_active) VALUES (?,?,?,?,?,1)',[d.generator_id,d.name,Number(d.ampere),Number(d.monthly_cost_lbp||0),Number(d.maintenance_lbp||0)]);return findPlan(ownerId,r.insertId);}
+async function createPlan(ownerId,d){
+  const r=await query(`INSERT INTO plans(generator_id,name,ampere,monthly_cost_lbp,maintenance_lbp,is_active)
+    SELECT id,?,?,?,?,1 FROM generators WHERE id=? AND owner_id=? AND is_active=1 AND status='active'`,
+  [d.name,Number(d.ampere),Number(d.monthly_cost_lbp||0),Number(d.maintenance_lbp||0),d.generator_id,ownerId]);
+  return r.affectedRows?findPlan(ownerId,r.insertId):null;
+}
 async function updatePlan(ownerId,id,d){const p=await findPlan(ownerId,id);if(!p)return null;await query('UPDATE plans SET name=?,ampere=?,monthly_cost_lbp=?,maintenance_lbp=?,is_active=? WHERE id=?',[d.name??p.name,d.ampere??p.ampere,d.monthly_cost_lbp??p.monthly_cost_lbp,d.maintenance_lbp??p.maintenance_lbp,d.is_active??p.is_active,id]);return findPlan(ownerId,id);}
 async function removePlan(ownerId,id){const p=await findPlan(ownerId,id);if(!p)return null;await query('UPDATE plans SET is_active=0 WHERE id=?',[id]);return true;}
 async function listPricing(ownerId,month,year){const params=[ownerId];let where='WHERE pmp.owner_id=?';if(month){where+=' AND pmp.month=?';params.push(month);}if(year){where+=' AND pmp.year=?';params.push(year);}return query(`SELECT pmp.*,p.name plan_name,p.ampere,g.name generator_name FROM plan_monthly_pricing pmp JOIN plans p ON p.id=pmp.plan_id JOIN generators g ON g.id=p.generator_id ${where} ORDER BY pmp.year DESC,pmp.month DESC,g.name,p.ampere`,params);}

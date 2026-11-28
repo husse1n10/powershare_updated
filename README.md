@@ -6,7 +6,7 @@ PowerShare is a web-based generator management platform designed for private gen
 
 ## Registration update — 17 October 2026
 
-Subscribers create an account without a provider, installation address or meter number and can log in immediately. They choose a provider and address after signing in. The responsible generator owner or an administrator assigns the meter separately. Owners can access only applications for their own generators. Existing databases require `npm run db:migrate` before starting the updated app. See [REGISTRATION_UPDATE.md](REGISTRATION_UPDATE.md) for the flow, upgrade steps, editable activity diagrams and current test results.
+Subscribers create an account without a provider, installation address or meter number and can log in immediately. They choose a provider and address after signing in. The responsible generator owner reviews the application and assigns the meter. Existing databases require `npm run db:migrate` before starting the updated app. See [REGISTRATION_UPDATE.md](REGISTRATION_UPDATE.md) for the flow, upgrade steps, editable activity diagrams and current test results.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ The PL does not access the DAL directly. `npm run check` enforces this dependenc
 - Subscriber portal with bills, consumption, payments and outages
 - One-time and recurring outages
 - Real-time in-app notifications with authenticated Socket.IO delivery, unread badges, and support tickets
-- Period reports and analytics with billing status, payment methods, generator/owner performance, collector performance, outstanding accounts, platform fees, support status, printing and CSV export
+- Period reports with printing and CSV export. Admin reports show operational counts and per-subscriber platform fees. Owner reports cover generator billing, collector performance and outstanding accounts.
 - Responsive desktop/mobile UI and RTL direction support
 - Simulated online-payment flow for QA/demo use
 

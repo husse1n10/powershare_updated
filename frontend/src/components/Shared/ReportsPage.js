@@ -7,6 +7,12 @@ const now = new Date();
 const money = n => Number(n || 0).toLocaleString(undefined, {
   maximumFractionDigits: 2
 });
+const platformFee = new Intl.NumberFormat(undefined, {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 4
+});
+const feeColumns = ['Owner', 'Subscribers Billed', 'Fee per Subscriber (USD)', 'Expected Fee (USD)', 'Status'];
 const label = s => String(s || '').replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
 function MetricCard({
   title,
@@ -45,6 +51,7 @@ export default function ReportsPage() {
   const {
     user
   } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [period, setPeriod] = useState({
     month: now.getMonth() + 1,
     year: now.getFullYear()
@@ -52,94 +59,122 @@ export default function ReportsPage() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
-  const url = user?.role === 'admin' ? '/admin/reports/summary' : '/owner/reports/summary';
-  const load = useCallback(async () => {
+  const [refreshCount, setRefreshCount] = useState(0);
+  const url = isAdmin ? '/admin/reports/summary' : '/owner/reports/summary';
+  const load = useCallback(async signal => {
     setLoading(true);
+    setErr('');
     try {
       const r = await api.get(url, {
-        params: period
+        params: period,
+        signal
       });
-      setData(r.data);
-      setErr('');
+      if (!signal.aborted) setData(r.data);
     } catch (e) {
-      setErr(e.response?.data?.error || 'Failed to load report.');
+      if (!signal.aborted) setErr(e.response?.data?.error || 'Failed to load report.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [url, period]);
   useEffect(() => {
-    load();
-  }, [load]);
+    const request = new AbortController();
+    load(request.signal);
+    return () => request.abort();
+  }, [load, refreshCount]);
   const cards = useMemo(() => {
     if (!data) return [];
-    if (user?.role === 'admin') {
-      return [['Active Owners', data.platform?.active_owners || 0], ['Active Generators', data.platform?.active_generators || 0], ['Active Subscriptions', data.platform?.active_subscriptions || 0], ['Collectors', data.platform?.active_collectors || 0], ['Bills Generated', data.billing?.bills_generated || 0], ['Consumption', `${money(data.billing?.consumption_kwh)} kWh`], ['Current Charges', `${money(data.billing?.current_charges_lbp)} LBP`], ['Collected', `${money(data.payments?.collected_lbp)} LBP`], ['Outstanding', `${money(data.billing?.outstanding_lbp)} LBP`], ['Open Support', data.platform?.open_support_tickets || 0], ['Platform Fees Expected', `$${money(data.platform_fees?.expected_usd)}`], ['Platform Fees Received', `$${money(data.platform_fees?.received_usd)}`]];
+    if (isAdmin) {
+      return [
+        ['Platform Fees Expected', platformFee.format(data.platform_fees?.expected_usd ?? 0)],
+        ['Platform Fees Received', platformFee.format(data.platform_fees?.received_usd ?? 0)],
+        ['Platform Fees Pending', platformFee.format(data.platform_fees?.pending_usd ?? 0)],
+        ['Active Owners', data.platform?.active_owners || 0],
+        ['Active Generators', data.platform?.active_generators || 0],
+        ['Active Subscriptions', data.platform?.active_subscriptions || 0],
+        ['Collectors', data.platform?.active_collectors || 0],
+        ['Bills Generated', data.billing?.bills_generated || 0],
+        ['Consumption', `${money(data.billing?.consumption_kwh)} kWh`]
+      ];
     }
     return [['Generators', data.summary?.generators || 0], ['Active Subscribers', data.summary?.active_subscribers || 0], ['Collectors', data.summary?.active_collectors || 0], ['Bills Generated', data.billing?.bills_generated || 0], ['Consumption', `${money(data.billing?.consumption_kwh)} kWh`], ['Current Charges', `${money(data.billing?.current_charges_lbp)} LBP`], ['Collected', `${money(data.payments?.collected_lbp)} LBP`], ['Outstanding', `${money(data.billing?.outstanding_lbp)} LBP`], ['Paid Bills', data.billing?.paid_bills || 0], ['Open Bills', data.billing?.open_bills || 0], ['Metered Bills', data.billing?.metered_bills || 0], ['Fixed Bills', data.billing?.fixed_bills || 0]];
-  }, [data, user]);
-  const rows = user?.role === 'admin' ? data?.owners || [] : data?.generators || [];
+  }, [data, isAdmin]);
+  const feeCollections = data?.platform_fee_collections || [];
+  const generators = data?.generators || [];
   const billingStatus = useMemo(() => data ? [['Paid', data.billing?.paid_bills], ['Unpaid', data.billing?.unpaid_bills], ['Partially Paid', data.billing?.partially_paid_bills], ['Waived', data.billing?.waived_bills], ['Carried Forward', data.billing?.carried_forward_bills]].map(([l, v]) => ({
     label: l,
     value: Number(v || 0)
   })) : [], [data]);
   const paymentMethods = useMemo(() => (data?.payment_methods || []).map(r => ({
     label: label(r.payment_method),
-    value: `${r.payments_count} / ${money(r.collected_lbp)} LBP`
-  })), [data]);
+    value: isAdmin ? r.payments_count : `${r.payments_count} / ${money(r.collected_lbp)} LBP`
+  })), [data, isAdmin]);
   const exportReport = () => {
     if (!data) return;
-    if (user?.role === 'admin') {
-      downloadCsv(`powershare-admin-report-${period.year}-${String(period.month).padStart(2, '0')}.csv`, ['Owner', 'Active Generators', 'Active Subscribers', 'Collectors', 'Bills', 'Current Charges LBP', 'Outstanding LBP'], rows.map(r => [r.owner_name, r.active_generators, r.active_subscribers, r.active_collectors, r.bills_generated, r.current_charges_lbp, r.outstanding_lbp]));
+    if (isAdmin) {
+      downloadCsv(
+        `powershare-admin-report-${period.year}-${String(period.month).padStart(2, '0')}.csv`,
+        feeColumns,
+        feeCollections.map(r => [r.owner_name, r.subscriber_count, r.fee_per_subscriber_usd, r.expected_amount_usd, label(r.status)])
+      );
     } else {
-      downloadCsv(`powershare-owner-report-${period.year}-${String(period.month).padStart(2, '0')}.csv`, ['Generator', 'Location', 'Active Subscribers', 'Bills', 'Consumption kWh', 'Current Charges LBP', 'Outstanding LBP'], rows.map(r => [r.name, r.location_name, r.active_subscribers, r.bills_generated, r.consumption_kwh, r.current_charges_lbp, r.outstanding_lbp]));
+      downloadCsv(`powershare-owner-report-${period.year}-${String(period.month).padStart(2, '0')}.csv`, ['Generator', 'Location', 'Active Subscribers', 'Bills', 'Consumption kWh', 'Current Charges LBP', 'Outstanding LBP'], generators.map(r => [r.name, r.location_name, r.active_subscribers, r.bills_generated, r.consumption_kwh, r.current_charges_lbp, r.outstanding_lbp]));
     }
   };
-  return <div>
-    <div className="page-header"><div><h4 className="page-title"><FiBarChart2 /><UiText> Reports & Analytics</UiText></h4><div className="text-muted"><UiText>Operational and financial results for the selected billing period</UiText></div></div><div className="d-flex gap-2"><button className="btn btn-outline-primary" onClick={exportReport} disabled={!data}><FiDownload /><UiText> Export CSV</UiText></button><button className="btn btn-outline-primary" onClick={() => window.print()}><FiPrinter /><UiText> Print</UiText></button></div></div>
-    <div className="table-card p-3 mb-3"><div className="row g-2 align-items-end"><div className="col-sm-4 col-lg-2"><label className="form-label"><UiText>Month</UiText></label><select className="form-select" value={period.month} onChange={e => setPeriod({
+  const reportReady = !loading && !err && data?.period?.month === period.month && data?.period?.year === period.year;
+  return <div className="report-page">
+    <div className="page-header">
+      <div>
+        <h4 className="page-title"><FiBarChart2 /><UiText> Reports & Analytics</UiText></h4>
+        <div className="text-muted"><UiText>Report period: </UiText>{period.month}/{period.year}</div>
+      </div>
+      <div className="d-flex gap-2 no-print">
+        <button className="btn btn-outline-primary" onClick={exportReport} disabled={!reportReady}><FiDownload /><UiText> Export CSV</UiText></button>
+        <button className="btn btn-outline-primary" onClick={() => window.print()} disabled={!reportReady}><FiPrinter /><UiText> Print</UiText></button>
+      </div>
+    </div>
+    <div className="table-card p-3 mb-3 no-print"><div className="row g-2 align-items-end"><div className="col-sm-4 col-lg-2"><label className="form-label" htmlFor="report-month"><UiText>Month</UiText></label><select id="report-month" className="form-select" value={period.month} onChange={e => setPeriod({
             ...period,
             month: Number(e.target.value)
           })}>{Array.from({
               length: 12
             }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2026, i, 1).toLocaleString(undefined, {
                 month: 'long'
-              })}</option>)}</select></div><div className="col-sm-4 col-lg-2"><label className="form-label"><UiText>Year</UiText></label><input type="number" min="2020" max="2200" className="form-control" value={period.year} onChange={e => setPeriod({
+              })}</option>)}</select></div><div className="col-sm-4 col-lg-2"><label className="form-label" htmlFor="report-year"><UiText>Year</UiText></label><input id="report-year" type="number" min="2020" max="2200" className="form-control" value={period.year} onChange={e => setPeriod({
             ...period,
             year: Number(e.target.value)
-          })} /></div><div className="col-sm-4 col-lg-2"><button className="btn btn-primary w-100" onClick={load} disabled={loading}><FiRefreshCw /><UiText> Refresh</UiText></button></div></div></div>
+          })} /></div><div className="col-sm-4 col-lg-2"><button className="btn btn-primary w-100" onClick={() => setRefreshCount(count => count + 1)} disabled={loading}><FiRefreshCw /><UiText> Refresh</UiText></button></div></div></div>
     {err && <div className="alert alert-danger">{err}</div>}
-    {loading ? <div className="spinner-border" /> : data && <>
-      <div className="row g-3 mb-4">{cards.map(([k, v]) => <MetricCard key={k} title={k} value={v} />)}</div>
-      <div className="table-card mb-3"><div className="p-3"><h6 className="mb-0"><UiText>{user?.role === 'admin' ? 'Generator Owner Performance' : 'Generator Performance'}</UiText></h6></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr>{user?.role === 'admin' ? <><th><UiText>Owner</UiText></th><th><UiText>Generators</UiText></th><th><UiText>Active Subscribers</UiText></th><th><UiText>Collectors</UiText></th><th><UiText>Bills</UiText></th><th><UiText>Current Charges</UiText></th><th><UiText>Outstanding</UiText></th></> : <><th><UiText>Generator</UiText></th><th><UiText>Location</UiText></th><th><UiText>Subscribers</UiText></th><th><UiText>Bills</UiText></th><th><UiText>Consumption</UiText></th><th><UiText>Current Charges</UiText></th><th><UiText>Outstanding</UiText></th></>}</tr></thead><tbody>{rows.map(r => user?.role === 'admin' ? <tr key={r.owner_id}><td><b>{r.owner_name}</b></td><td>{r.active_generators}</td><td>{r.active_subscribers}</td><td>{r.active_collectors}</td><td>{r.bills_generated}</td><td>{money(r.current_charges_lbp)}<UiText> LBP</UiText></td><td>{money(r.outstanding_lbp)}<UiText> LBP</UiText></td></tr> : <tr key={r.id}><td><b>{r.name}</b></td><td>{r.location_name}</td><td>{r.active_subscribers}</td><td>{r.bills_generated}</td><td>{money(r.consumption_kwh)}<UiText> kWh</UiText></td><td>{money(r.current_charges_lbp)}<UiText> LBP</UiText></td><td>{money(r.outstanding_lbp)}<UiText> LBP</UiText></td></tr>)}{!rows.length && <tr><td colSpan="7" className="text-center text-muted p-4"><UiText>No data for this period.</UiText></td></tr>}</tbody></table></div></div>
+    {loading ? <div className="spinner-border no-print" /> : reportReady && <>
+      <div className="row g-3 mb-4 report-metrics">{cards.map(([k, v]) => <MetricCard key={k} title={k} value={v} />)}</div>
+      {isAdmin ? <div className="table-card mb-3">
+        <div className="p-3"><h6 className="mb-0"><UiText>Platform Fee Collection</UiText></h6></div>
+        <div className="table-responsive">
+          <table className="table table-hover mb-0 report-fees">
+            <thead><tr>{feeColumns.map(column => <th key={column} scope="col"><UiText>{column}</UiText></th>)}</tr></thead>
+            <tbody>
+              {feeCollections.map(row => <tr key={row.owner_id}>
+                <td><b>{row.owner_name}</b></td>
+                <td>{row.subscriber_count}</td>
+                <td>{platformFee.format(row.fee_per_subscriber_usd)}</td>
+                <td>{platformFee.format(row.expected_amount_usd)}</td>
+                <td><UiText>{label(row.status)}</UiText></td>
+              </tr>)}
+              {!feeCollections.length && <tr><td colSpan={feeColumns.length} className="text-center text-muted p-4"><UiText>No data for this period.</UiText></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div> : <div className="table-card mb-3"><div className="p-3"><h6 className="mb-0"><UiText>Generator Performance</UiText></h6></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th><UiText>Generator</UiText></th><th><UiText>Location</UiText></th><th><UiText>Subscribers</UiText></th><th><UiText>Bills</UiText></th><th><UiText>Consumption</UiText></th><th><UiText>Current Charges</UiText></th><th><UiText>Outstanding</UiText></th></tr></thead><tbody>{generators.map(r => <tr key={r.id}><td><b>{r.name}</b></td><td>{r.location_name}</td><td>{r.active_subscribers}</td><td>{r.bills_generated}</td><td>{money(r.consumption_kwh)}<UiText> kWh</UiText></td><td>{money(r.current_charges_lbp)}<UiText> LBP</UiText></td><td>{money(r.outstanding_lbp)}<UiText> LBP</UiText></td></tr>)}{!generators.length && <tr><td colSpan="7" className="text-center text-muted p-4"><UiText>No data for this period.</UiText></td></tr>}</tbody></table></div></div>}
 
       <div className="row g-3 mb-3">
         <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Billing Status</UiText></b></div><CountRows rows={billingStatus} /></div></div>
-        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Payment Methods</UiText></b><div className="text-muted small"><UiText>Transactions / amount collected</UiText></div></div><CountRows rows={paymentMethods} /></div></div>
+        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Payment Methods</UiText></b><div className="text-muted small"><UiText>{isAdmin ? 'Transactions' : 'Transactions / amount collected'}</UiText></div></div><CountRows rows={paymentMethods} /></div></div>
       </div>
 
-      {user?.role === 'admin' ? <div className="row g-3 mb-3">
-        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Platform Fee Collection</UiText></b></div><CountRows rows={[{
-              label: 'Owners Billed',
-              value: data.platform_fees?.owners_billed || 0
-            }, {
-              label: 'Expected',
-              value: `$${money(data.platform_fees?.expected_usd)}`
-            }, {
-              label: 'Received',
-              value: `$${money(data.platform_fees?.received_usd)}`
-            }, {
-              label: 'Pending',
-              value: `$${money(data.platform_fees?.pending_usd)}`
-            }]} /></div></div>
-        <div className="col-lg-6"><div className="table-card h-100"><div className="p-3 border-bottom"><b><UiText>Support Ticket Status</UiText></b></div><CountRows rows={(data.support_status || []).map(r => ({
-              label: label(r.status),
-              value: r.ticket_count
-            }))} /></div></div>
-      </div> : <>
+      {!isAdmin && <>
         <div className="table-card mb-3"><div className="p-3"><h6 className="mb-0"><UiText>Collector Performance</UiText></h6><div className="text-muted small"><UiText>Period collections and transfers, plus current cash balance</UiText></div></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th><UiText>Collector</UiText></th><th><UiText>Status</UiText></th><th><UiText>Payments</UiText></th><th><UiText>Collected</UiText></th><th><UiText>Transferred</UiText></th><th><UiText>Pending Settlement</UiText></th><th><UiText>Current Balance</UiText></th></tr></thead><tbody>{(data.collectors || []).map(r => <tr key={r.id}><td><b>{r.full_name}</b></td><td><UiText>{r.is_active ? 'Active' : 'Inactive'}</UiText></td><td>{r.payments_count}</td><td>{money(r.collected_lbp)}<UiText> LBP</UiText></td><td>{money(r.transferred_lbp)}<UiText> LBP</UiText></td><td>{money(r.pending_settlement_lbp)}<UiText> LBP</UiText></td><td>{money(r.current_balance_lbp)}<UiText> LBP</UiText></td></tr>)}{!(data.collectors || []).length && <tr><td colSpan="7" className="text-center text-muted p-4"><UiText>No collectors.</UiText></td></tr>}</tbody></table></div></div>
         <div className="table-card mb-3"><div className="p-3"><h6 className="mb-0"><UiText>Top Outstanding Accounts</UiText></h6><div className="text-muted small"><UiText>Open invoices from the selected billing period</UiText></div></div><div className="table-responsive"><table className="table table-hover mb-0"><thead><tr><th><UiText>Subscriber</UiText></th><th><UiText>Meter</UiText></th><th><UiText>Generator</UiText></th><th><UiText>Invoice</UiText></th><th><UiText>Status</UiText></th><th><UiText>Outstanding</UiText></th></tr></thead><tbody>{(data.outstanding_accounts || []).map(r => <tr key={r.id}><td><b>{r.subscriber_name}</b><div className="small text-muted">{r.phone || ''}</div></td><td>{r.meter_number}</td><td>{r.generator_name}</td><td>{r.invoice_number}</td><td>{label(r.status)}</td><td>{money(r.remaining_balance_lbp)}<UiText> LBP</UiText><div className="small text-muted">${money(r.remaining_balance_usd)}</div></td></tr>)}{!(data.outstanding_accounts || []).length && <tr><td colSpan="6" className="text-center text-muted p-4"><UiText>No outstanding bills for this period.</UiText></td></tr>}</tbody></table></div></div>
       </>}
-      <div className="text-muted small mt-3"><UiText>Report period: </UiText>{period.month}/{period.year}<UiText>. Current charges exclude rolled-forward historical debt; outstanding includes only currently payable bills.</UiText></div>
+      {!isAdmin && <div className="text-muted small mt-3"><UiText>Current charges exclude rolled-forward historical debt; outstanding includes only currently payable bills.</UiText></div>}
     </>}
   </div>;
 }

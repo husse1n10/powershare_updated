@@ -1,4 +1,5 @@
 'use strict';
+const {PHONE_FORMAT_MESSAGE,isValidPhone}=require('./accountRules');
 
 function text(value){return String(value ?? '').trim();}
 function finiteNumber(value){
@@ -72,6 +73,7 @@ function validateSubscriber(data={},partial=false){
   let e;
   if(!partial || data.full_name!==undefined){e=requireText(data.full_name,'Subscriber name',150);if(e)return result(e);}
   if(!partial || data.location_address!==undefined){e=requireText(data.location_address,'Subscriber address',400);if(e)return result(e);}
+  if(!isValidPhone(data.phone))return result(PHONE_FORMAT_MESSAGE);
   if(data.meter_number!==undefined && data.meter_number!==null && text(data.meter_number).length>100)return result('Meter number is too long');
   if(data.initial_kwh_consumed!==undefined){e=nonNegative(data.initial_kwh_consumed,'Initial meter reading');if(e)return result(e);}
   if(data.fixed_amount_usd!==undefined){e=nonNegative(data.fixed_amount_usd,'Fixed monthly amount');if(e)return result(e);}
@@ -84,6 +86,7 @@ function validateSubscriber(data={},partial=false){
 
 function validateOwnerSettings(data={}){
   let e;
+  if(!isValidPhone(data.phone2))return result(PHONE_FORMAT_MESSAGE);
   if(data.vat_rate!==undefined){const n=finiteNumber(data.vat_rate);if(n===null||n<0||n>100)return result('VAT rate must be between 0 and 100');}
   if(data.usd_lbp_rate!==undefined){e=positive(data.usd_lbp_rate,'USD/LBP exchange rate');if(e)return result(e);}
   if(data.capital_lbp!==undefined){e=nonNegative(data.capital_lbp,'Capital');if(e)return result(e);}

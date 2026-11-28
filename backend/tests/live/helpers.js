@@ -67,7 +67,7 @@ async function createTenant(ctx,tag,{months=[]}={}){
 let seq=0;
 async function createSubscriber(ctx,T,{initial=1000,fixedUsd=null,phone=null,meter=null,plan=T.plan}={}){
   seq+=1;const meterNumber=meter||`S${T.tag}${T.u}${seq}`;
-  const body={full_name:`Subscriber ${seq}`,location_address:'Main street',plan_id:plan.id,meter_number:meterNumber,initial_kwh_consumed:initial,phone:phone||`+9617${String(Date.now()).slice(-6)}${seq}`};
+  const body={full_name:`Subscriber ${seq}`,location_address:'Main street',plan_id:plan.id,meter_number:meterNumber,initial_kwh_consumed:initial,phone:phone||`+9617${String(Date.now()+seq).slice(-7)}`};
   if(fixedUsd!==null){body.fixed_amount_enabled=true;body.fixed_amount_usd=fixedUsd;}
   const ids=expectStatus(await ctx.call('POST','/api/owner/subscribers/create',{token:T.token,body}),201,'create subscriber');
   return {...ids,meter_number:meterNumber,phone:body.phone};

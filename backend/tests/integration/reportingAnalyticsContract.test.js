@@ -24,11 +24,13 @@ test('QA-REPORT-007 owner analytics are tenant and period scoped for collectors 
   assert.match(ownerRepo,/payment_methods:paymentMethods,collectors,outstanding_accounts:outstandingAccounts/);
 });
 
-test('QA-REPORT-008 admin analytics include payment methods support status and synchronized platform fees',()=>{
+test('QA-REPORT-008 admin analytics include payment counts and synchronized platform fees',()=>{
   assert.match(adminService,/reportSummary\(q=\{\}\)[\s\S]*syncPlatformFees\(p\.month,p\.year\)[\s\S]*admin\.reportSummary/);
-  assert.match(adminRepo,/GROUP BY payment_method/i);
-  assert.match(adminRepo,/SELECT status,COUNT\(\*\) ticket_count FROM support_tickets GROUP BY status/i);
-  assert.match(adminRepo,/FROM platform_fee_collections WHERE month=\? AND year=\?/i);
+  const summary=adminRepo.slice(adminRepo.indexOf('async function reportSummary('));
+  assert.match(summary,/GROUP BY payment_method/i);
+  assert.match(summary,/pfc\.subscriber_count,pfc\.fee_per_subscriber_usd,pfc\.expected_amount_usd,pfc\.status/);
+  assert.match(summary,/FROM platform_fee_collections WHERE month=\? AND year=\?/i);
+  assert.doesNotMatch(summary,/support_tickets|amount_lbp|total_ttc|total_usd|remaining_balance/i);
 });
 
 test('QA-REPORT-009 reports UI exposes detailed analytics and CSV export',()=>{
@@ -38,5 +40,6 @@ test('QA-REPORT-009 reports UI exposes detailed analytics and CSV export',()=>{
   assert.match(reportsUi,/Collector Performance/);
   assert.match(reportsUi,/Top Outstanding Accounts/);
   assert.match(reportsUi,/Platform Fee Collection/);
-  assert.match(reportsUi,/Support Ticket Status/);
+  assert.match(reportsUi,/Fee per Subscriber \(USD\)/);
+  assert.doesNotMatch(reportsUi,/Support Ticket Status|Open Support/);
 });

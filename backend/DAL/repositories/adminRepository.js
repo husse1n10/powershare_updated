@@ -47,40 +47,30 @@ async function dashboardBase(month,year){
 async function settings(){return query('SELECT setting_key,setting_value,description,updated_at FROM platform_settings ORDER BY setting_key');}
 async function updateSetting(key,value){await query('INSERT INTO platform_settings(setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)',[key,String(value)]);return queryOne('SELECT * FROM platform_settings WHERE setting_key=?',[key]);}
 async function reportSummary(month,year){
-  const [platform,billing,payments,owners,paymentMethods,supportStatus,platformFees]=await Promise.all([
+  const [platform,billing,paymentMethods,collections,platformFees]=await Promise.all([
     queryOne(`SELECT (SELECT COUNT(*) FROM users WHERE is_active=1) active_users,
       (SELECT COUNT(*) FROM users WHERE role='owner' AND is_active=1) active_owners,
       (SELECT COUNT(*) FROM generators WHERE is_active=1) active_generators,
       (SELECT COUNT(*) FROM subscriptions WHERE is_active=1) active_subscriptions,
-      (SELECT COUNT(*) FROM users WHERE role='collector' AND is_active=1) active_collectors,
-      (SELECT COUNT(*) FROM support_tickets WHERE status IN ('open','in_progress')) open_support_tickets`),
+      (SELECT COUNT(*) FROM users WHERE role='collector' AND is_active=1) active_collectors`),
     queryOne(`SELECT COUNT(*) bills_generated,COALESCE(SUM(CASE WHEN combined_parent_bill_id IS NULL THEN kwh_used ELSE 0 END),0) consumption_kwh,
-      COALESCE(SUM(CASE WHEN combined_parent_bill_id IS NULL THEN total_ttc_lbp ELSE 0 END),0) current_charges_lbp,COALESCE(SUM(CASE WHEN combined_parent_bill_id IS NULL THEN total_usd ELSE 0 END),0) current_charges_usd,
       SUM(status='paid') paid_bills,SUM(status='unpaid') unpaid_bills,SUM(status='partially_paid') partially_paid_bills,
       SUM(status='waived') waived_bills,SUM(status='carried_forward') carried_forward_bills,
       SUM(status IN ('unpaid','partially_paid')) open_bills,SUM(is_fixed_amount=1) fixed_bills,SUM(is_fixed_amount=0) metered_bills,
-      COALESCE(SUM(CASE WHEN status IN ('unpaid','partially_paid') THEN remaining_balance_lbp ELSE 0 END),0) outstanding_lbp,
-      COALESCE(SUM(CASE WHEN status IN ('unpaid','partially_paid') THEN remaining_balance_usd ELSE 0 END),0) outstanding_usd,
       (SELECT COUNT(*) FROM meter_readings WHERE MONTH(reading_date)=? AND YEAR(reading_date)=?) meter_readings
       FROM bills WHERE month=? AND year=?`,[month,year,month,year]),
-    queryOne(`SELECT COUNT(*) payments_count,COALESCE(SUM(amount_lbp),0) collected_lbp,COALESCE(SUM(amount_usd),0) collected_usd
-      FROM payments WHERE status='completed' AND MONTH(paid_at)=? AND YEAR(paid_at)=?`,[month,year]),
-    query(`SELECT go.id owner_id,COALESCE(go.business_name,u.full_name) owner_name,COUNT(DISTINCT CASE WHEN s.is_active=1 THEN s.id END) active_subscribers,
-      COUNT(DISTINCT b.id) bills_generated,COALESCE(SUM(CASE WHEN b.combined_parent_bill_id IS NULL THEN b.total_ttc_lbp ELSE 0 END),0) current_charges_lbp,
-      COALESCE(SUM(CASE WHEN b.status IN ('unpaid','partially_paid') THEN b.remaining_balance_lbp ELSE 0 END),0) outstanding_lbp,
-      (SELECT COUNT(*) FROM generators g WHERE g.owner_id=go.id AND g.is_active=1) active_generators,
-      (SELECT COUNT(*) FROM bill_collectors bc JOIN users cu ON cu.id=bc.user_id WHERE bc.owner_id=go.id AND bc.is_active=1 AND cu.is_active=1) active_collectors
-      FROM generator_owners go JOIN users u ON u.id=go.user_id LEFT JOIN subscriptions s ON s.owner_id=go.id
-      LEFT JOIN bills b ON b.subscription_id=s.id AND b.month=? AND b.year=? GROUP BY go.id ORDER BY current_charges_lbp DESC,owner_name`,[month,year]),
-    query(`SELECT payment_method,COUNT(*) payments_count,COALESCE(SUM(amount_lbp),0) collected_lbp,COALESCE(SUM(amount_usd),0) collected_usd
+    query(`SELECT payment_method,COUNT(*) payments_count
       FROM payments WHERE status='completed' AND MONTH(paid_at)=? AND YEAR(paid_at)=?
-      GROUP BY payment_method ORDER BY collected_lbp DESC,payment_method`,[month,year]),
-    query(`SELECT status,COUNT(*) ticket_count FROM support_tickets GROUP BY status ORDER BY FIELD(status,'open','in_progress','resolved','closed')`),
+      GROUP BY payment_method ORDER BY payments_count DESC,payment_method`,[month,year]),
+    query(`SELECT pfc.owner_id,COALESCE(go.business_name,u.full_name) owner_name,
+      pfc.subscriber_count,pfc.fee_per_subscriber_usd,pfc.expected_amount_usd,pfc.status
+      FROM platform_fee_collections pfc JOIN generator_owners go ON go.id=pfc.owner_id JOIN users u ON u.id=go.user_id
+      WHERE pfc.month=? AND pfc.year=? ORDER BY owner_name,pfc.owner_id`,[month,year]),
     queryOne(`SELECT COUNT(*) owners_billed,COALESCE(SUM(expected_amount_usd),0) expected_usd,
       COALESCE(SUM(CASE WHEN status='received' THEN expected_amount_usd ELSE 0 END),0) received_usd,
       COALESCE(SUM(CASE WHEN status='pending' THEN expected_amount_usd ELSE 0 END),0) pending_usd
       FROM platform_fee_collections WHERE month=? AND year=?`,[month,year])
   ]);
-  return {period:{month,year},platform,billing,payments,owners,payment_methods:paymentMethods,support_status:supportStatus,platform_fees:platformFees};
+  return {period:{month,year},platform,billing,payment_methods:paymentMethods,platform_fee_collections:collections,platform_fees:platformFees};
 }
 module.exports={getSettingValue,activeSubscriberCounts,upsertPlatformFeeCollections,platformFeeSnapshot,confirmPlatformFee,dashboardBase,settings,updateSetting,reportSummary};

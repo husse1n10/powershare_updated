@@ -62,13 +62,11 @@ export default function Layout({ children }) {
 
   const adminNav = [
     { to: '/admin',            label: t.dashboard,   icon: <FiHome /> },
-    { to: '/admin/applications', label: t.registrationApplications, icon: <FiList /> },
     { to: '/admin/users',      label: t.users,       icon: <FiUsers /> },
     { to: '/admin/generators', label: t.generators,  icon: <FiZap /> },
     { to: '/admin/reports',    label: t.reports || 'Reports',      icon: <FiBarChart2 /> },
     { to: '/admin/audit',      label: t.auditLog || 'Audit Log',    icon: <FiActivity /> },
     { to: '/notifications',    label: t.notifications || 'Notifications',icon: <FiBell /> },
-    { to: '/support',          label: t.support || 'Support',      icon: <FiMessageSquare /> },
     { to: '/security',         label: t.security || 'Security',     icon: <FiLock /> },
     { to: '/admin/settings',   label: t.settings,    icon: <FiSettings /> },
   ];

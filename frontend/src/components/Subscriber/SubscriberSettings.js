@@ -1,6 +1,7 @@
 import { PASSWORD_PATTERN } from '../../utils/passwordPolicy';
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
+import PhoneField from '../Shared/PhoneField';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
 export default function SubscriberSettings() {
@@ -80,7 +81,7 @@ export default function SubscriberSettings() {
             })} required minLength={2} /></div><div className="mb-3"><label className="form-label">{t.email}</label><input type="email" className="form-control" value={form.email} onChange={e => setForm({
               ...form,
               email: e.target.value
-            })} /></div><div className="mb-3"><label className="form-label">{t.phone}</label><input className="form-control" value={form.phone} onChange={e => setForm({
+            })} /></div><div className="mb-3"><PhoneField value={form.phone} onChange={e => setForm({
               ...form,
               phone: e.target.value
             })} /></div><div className="mb-3"><label className="form-label">{t.language}</label><select className="form-select" value={form.preferred_language} onChange={e => setForm({

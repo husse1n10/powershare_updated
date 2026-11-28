@@ -2,6 +2,7 @@ import { PASSWORD_PATTERN } from '../../utils/passwordPolicy';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Modal } from 'react-bootstrap';
 import api from '../../services/api';
+import PhoneField from '../Shared/PhoneField';
 import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
 import { formatDateTimeUtcPlus2 } from '../../utils/timezone';
@@ -481,11 +482,10 @@ export default function OwnerCollector() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
                   </div>
                   <div className="col-12 col-lg-2">
-                    <label className="form-label">{t.phone}</label>
-                    <input className="form-control" value={form.phone} onChange={e => setForm(f => ({
+                    <PhoneField value={form.phone} onChange={e => setForm(f => ({
                 ...f,
                 phone: e.target.value
-              }))} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" />
+              }))} />
                   </div>
                   <div className="col-12 col-lg-2">
                     <label className="form-label">{t.password} *</label>
@@ -649,11 +649,10 @@ export default function OwnerCollector() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-12">
-                <label className="form-label">{t.phone}</label>
-                <input className="form-control" value={editForm.phone} onChange={e => setEditForm(f => ({
+                <PhoneField value={editForm.phone} onChange={e => setEditForm(f => ({
                 ...f,
                 phone: e.target.value
-              }))} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" />
+              }))} />
               </div>
               <div className="col-12">
                 <label className="form-label">{t.password}</label>

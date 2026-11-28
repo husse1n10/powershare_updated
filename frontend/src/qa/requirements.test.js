@@ -47,7 +47,9 @@ test('FR-002 registration is available without loading or choosing a provider', 
   expect(document.querySelector('[name="generator_id"]')).toBeNull();
   expect(document.querySelector('[name="location_address"]')).toBeNull();
   expect(document.querySelector('#register-name')).not.toBeNull();
-  expect(document.querySelector('form').checkValidity()).toBe(false);
+  await act(async () => {
+    expect(document.querySelector('form').checkValidity()).toBe(false);
+  });
 });
 
 test('FR-002 signup sends account details only, then offers sign-in', async () => {

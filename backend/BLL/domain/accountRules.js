@@ -1,6 +1,15 @@
 'use strict';
 const AppError=require('../../utils/AppError');
 const PASSWORD_PATTERN=/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\s])\S{8,128}$/;
+const PHONE_FORMAT_MESSAGE='Enter +961 followed by seven or eight digits.';
+const PHONE_PATTERN=/^\+961[0-9]{7,8}$/;
+
+function isValidPhone(value,{required=false}={}){
+  if(value==null) return !required;
+  if(typeof value!=='string') return false;
+  const phone=value.trim();
+  return phone===''?!required:PHONE_PATTERN.test(phone);
+}
 
 function normalizeUsername(value){return String(value||'').trim();}
 function validateUsername(value){
@@ -26,8 +35,8 @@ function validatePassword(value){
 function validateProfileData(data={}){
   if(data.full_name!==undefined){const name=String(data.full_name||'').trim();if(name.length<2||name.length>150)throw new AppError('Full name must be between 2 and 150 characters',422,'INVALID_FULL_NAME');}
   if(data.email!==undefined&&data.email!==null&&String(data.email).trim()){const email=String(data.email).trim();if(email.length>150||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new AppError('Invalid email address',422,'INVALID_EMAIL');}
-  if(data.phone!==undefined&&data.phone!==null&&String(data.phone).trim()){const phone=String(data.phone).trim();if(phone.length>30||!/^[+0-9() .-]+$/.test(phone))throw new AppError('Invalid phone number',422,'INVALID_PHONE');}
+  if(!isValidPhone(data.phone))throw new AppError(PHONE_FORMAT_MESSAGE,422,'INVALID_PHONE');
   if(data.preferred_language!==undefined&&!['en','ar'].includes(String(data.preferred_language)))throw new AppError('Preferred language must be en or ar',422,'INVALID_LANGUAGE');
   return true;
 }
-module.exports={PASSWORD_PATTERN,normalizeUsername,validateUsername,validateRoleCreationContext,validatePassword,validateProfileData};
+module.exports={PASSWORD_PATTERN,PHONE_FORMAT_MESSAGE,isValidPhone,normalizeUsername,validateUsername,validateRoleCreationContext,validatePassword,validateProfileData};

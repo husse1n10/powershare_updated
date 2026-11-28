@@ -2,6 +2,7 @@ import { PASSWORD_PATTERN } from '../../utils/passwordPolicy';
 import React, { useCallback, useEffect, useState } from 'react';
 import { FiSave, FiSettings, FiUser } from 'react-icons/fi';
 import api from '../../services/api';
+import PhoneField from '../Shared/PhoneField';
 import { useLang } from '../../contexts/LangContext';
 import { useAuth } from '../../contexts/AuthContext';
 export default function CollectorSettings() {
@@ -138,8 +139,7 @@ export default function CollectorSettings() {
                 <input className="form-control" name="username" value={form.username} onChange={handleChange} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-md-4">
-                <label className="form-label">{t.phone}</label>
-                <input className="form-control" name="phone" value={form.phone} onChange={handleChange} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" />
+                <PhoneField value={form.phone} onChange={handleChange} />
               </div>
               <div className="col-md-4">
                 <label className="form-label">{t.password || 'Password'}</label>

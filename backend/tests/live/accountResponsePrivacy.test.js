@@ -30,3 +30,30 @@ test('saved platform name is returned with login and reloaded profiles',async()=
     assert.equal(me.platform_name,'QA Branded Power');
   }finally{h.expectStatus(await ctx.call('PUT','/api/admin/settings/platform_name',{token:ctx.adminToken,body:{value:previous}}),200);}
 });
+
+test('admin user forms enforce phone length and a status-only update accepts legacy accounts',async()=>{
+  const body={full_name:'QA Phone Owner',password:h.PASSWORD,role:'owner'};
+  const token=ctx.adminToken;
+  const invalidPhone='+9617112345678';
+  const invalidCreate=await ctx.call('POST','/api/admin/users',{token,body:{...body,username:'phone'+h.uid(),phone:invalidPhone}});
+  const phoneError=response=>h.expectStatus(response,422).details.find(error=>error.path==='phone')?.msg;
+  assert.equal(phoneError(invalidCreate),'Enter +961 followed by seven or eight digits.');
+
+  const validPhones=['+9613123456','+96171123456'];
+  for(const phone of validPhones){
+    const user=h.expectStatus(await ctx.call('POST','/api/admin/users',{token,body:{...body,username:'phone'+h.uid(),phone}}),201);
+    assert.equal(user.phone,phone);
+    const path=`/api/admin/users/${user.id}`;
+    for(const nextPhone of validPhones){
+      assert.equal(h.expectStatus(await ctx.call('PUT',path,{token,body:{phone:nextPhone}}),200).phone,nextPhone);
+    }
+    assert.equal(phoneError(await ctx.call('PUT',path,{token,body:{phone:invalidPhone}})),'Enter +961 followed by seven or eight digits.');
+
+    await h.db.query('UPDATE users SET phone=? WHERE id=?',[invalidPhone,user.id]);
+    for(const status of [0,1]){
+      const updated=h.expectStatus(await ctx.call('PUT',path,{token,body:{is_active:status}}),200);
+      assert.equal(Number(updated.is_active),status);
+      assert.equal(updated.phone,invalidPhone);
+    }
+  }
+});

@@ -1,6 +1,6 @@
 'use strict';
 const AppError=require('../../utils/AppError');
-const {validateUsername,validatePassword,validateProfileData}=require('./accountRules');
+const {PHONE_FORMAT_MESSAGE,isValidPhone,validateUsername,validatePassword,validateProfileData}=require('./accountRules');
 
 function positiveId(value,label){
   const n=Number(value);
@@ -11,11 +11,11 @@ function registrationInput(data={}){
   const username=validateUsername(data.username);
   validatePassword(data.password);
   const full_name=String(data.full_name||'').trim();
-  const phone=String(data.phone||'').trim();
+  if(!isValidPhone(data.phone,{required:true}))throw new AppError(PHONE_FORMAT_MESSAGE,422,'INVALID_PHONE');
+  const phone=data.phone.trim();
   const email=String(data.email||'').trim().toLowerCase()||null;
-  validateProfileData({full_name,phone,email,preferred_language:data.preferred_language||'en'});
-  if(!/^\+961[0-9]{6,10}$/.test(phone))throw new AppError('Enter a Lebanese phone number beginning with +961',422,'INVALID_PHONE');
-  if(data.meter_number!==undefined&&data.meter_number!==null&&String(data.meter_number).trim())throw new AppError('The generator owner or administrator assigns the meter number after registration',422,'METER_ASSIGNMENT_STAFF_ONLY');
+  validateProfileData({full_name,email,preferred_language:data.preferred_language||'en'});
+  if(data.meter_number!==undefined&&data.meter_number!==null&&String(data.meter_number).trim())throw new AppError('The generator owner assigns the meter number after registration',422,'METER_ASSIGNMENT_STAFF_ONLY');
   return {full_name,username,phone,email,preferred_language:data.preferred_language||'en'};
 }
 function applicationInput(data={}){

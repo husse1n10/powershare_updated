@@ -1,13 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Modal } from 'react-bootstrap';
 import api from '../../services/api';
 import { useLang } from '../../contexts/LangContext';
 import { useConfirmDialog } from '../../contexts/ConfirmDialogContext';
+import AppSelect from '../Shared/AppSelect';
 import { FiPlus, FiEdit2, FiTrash2 } from 'react-icons/fi';
-
-function normalizeOptionValue(value) {
-  return String(value || '').trim().toLowerCase();
-}
 
 export function OwnerPlans() {
   const { t } = useLang();
@@ -18,28 +15,10 @@ export function OwnerPlans() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ generator_id:'', name:'', ampere:'', monthly_cost_lbp:'', maintenance_lbp:'' });
-  const [generatorPickerValue, setGeneratorPickerValue] = useState('');
   const [msg, setMsg] = useState(null);
-
-  const generatorOptions = useMemo(
-    () => (generators || []).map((g) => ({
-      id: String(g.id),
-      label: String(g.name || ''),
-    })),
-    [generators]
-  );
-
-  const findGeneratorOption = useCallback(
-    (value) => {
-      const normalized = normalizeOptionValue(value);
-      if (!normalized) return null;
-      return generatorOptions.find((option) => (
-        normalizeOptionValue(option.id) === normalized
-        || normalizeOptionValue(option.label) === normalized
-      )) || null;
-    },
-    [generatorOptions]
-  );
+  const generatorOptions = generators.filter(g => editing
+    ? String(g.id) === String(form.generator_id)
+    : Number(g.is_active) === 1 && g.status === 'active');
 
   const load = useCallback(async () => {
     try {
@@ -53,22 +32,16 @@ export function OwnerPlans() {
   const openEdit = (p) => {
     setEditing(p.id);
     setForm({ generator_id:p.generator_id, name:p.name, ampere:p.ampere, monthly_cost_lbp:p.monthly_cost_lbp, maintenance_lbp:p.maintenance_lbp });
-    const matchedGenerator = generatorOptions.find((option) => option.id === String(p.generator_id || ''));
-    setGeneratorPickerValue(matchedGenerator?.label || (p.generator_name ? String(p.generator_name) : ''));
     setShowModal(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const selectedGenerator = findGeneratorOption(generatorPickerValue || form.generator_id);
-    if (!selectedGenerator) {
-      setMsg({ type:'danger', text:'Please select a valid generator from the list.' });
-      return;
-    }
-
+    if (!form.generator_id) return;
     const payload = {
       ...form,
-      generator_id: selectedGenerator.id,
+      generator_id: Number(form.generator_id),
+      maintenance_lbp: Number(form.maintenance_lbp || 0),
     };
 
     try {
@@ -94,7 +67,7 @@ export function OwnerPlans() {
     <div>
       <div className="page-header">
         <h4 className="page-title">{t.plans}</h4>
-        <button className="btn btn-primary" onClick={() => { setEditing(null); setForm({generator_id:'',name:'',ampere:'',monthly_cost_lbp:'',maintenance_lbp:''}); setGeneratorPickerValue(''); setShowModal(true); }}>
+        <button className="btn btn-primary" onClick={() => { setEditing(null); setForm({generator_id:'',name:'',ampere:'',monthly_cost_lbp:'',maintenance_lbp:''}); setShowModal(true); }}>
           <FiPlus /> {t.addPlan}
         </button>
       </div>
@@ -180,33 +153,19 @@ export function OwnerPlans() {
           <form id="planForm" onSubmit={handleSubmit}>
             <div className="row g-3">
               <div className="col-12">
-                <label className="form-label">{t.generator} *</label>
-                <input
-                  className="form-control"
-                  list="plan-generator-options"
-                  value={generatorPickerValue}
-                  onChange={(e) => {
-                    const nextValue = e.target.value;
-                    setGeneratorPickerValue(nextValue);
-                    const matched = findGeneratorOption(nextValue);
-                    setForm((f) => ({ ...f, generator_id: matched ? matched.id : '' }));
-                  }}
-                  onBlur={() => {
-                    const matched = findGeneratorOption(generatorPickerValue || form.generator_id);
-                    if (matched) {
-                      setGeneratorPickerValue(matched.label);
-                      setForm((f) => ({ ...f, generator_id: matched.id }));
-                    }
-                  }}
-                  placeholder={`— ${t.generator} —`}
+                <label className="form-label" htmlFor="plan-generator">{t.generator} *</label>
+                <AppSelect
+                  id="plan-generator"
+                  aria-label={t.generator}
+                  className="form-select"
+                  value={form.generator_id}
+                  onChange={e => setForm(f => ({ ...f, generator_id: e.target.value }))}
+                  disabled={Boolean(editing)}
                   required
-                  autoFocus
-                />
-                <datalist id="plan-generator-options">
-                  {generatorOptions.map((option) => (
-                    <option key={option.id} value={option.label} />
-                  ))}
-                </datalist>
+                >
+                  <option value="" disabled>{t.selectPlanGenerator}</option>
+                  {generatorOptions.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </AppSelect>
               </div>
               <div className="col-12">
                 <label className="form-label">{t.name} *</label>
@@ -229,7 +188,7 @@ export function OwnerPlans() {
         </Modal.Body>
         <Modal.Footer>
           <button className="btn btn-secondary" onClick={() => setShowModal(false)}>{t.cancel}</button>
-          <button type="submit" form="planForm" className="btn btn-primary">{editing ? t.save : t.create}</button>
+          <button type="submit" form="planForm" className="btn btn-primary" disabled={!form.generator_id}>{editing ? t.save : t.create}</button>
         </Modal.Footer>
       </Modal>
     </div>

@@ -20,19 +20,18 @@ async function apply(userId,data,req){
   const result=await repo.chooseDestination(userId,input);
   if(req)await audit.logFromRequest(req,'SUBSCRIBER_APPLICATION_SUBMITTED','registration_application',result.id,{user_id:userId,generator_id:input.generator_id});
   // A notification delivery failure must not report a committed registration as failed.
-  try{await notifications.notifyAdmins('system','New subscriber application',`${result.full_name} is awaiting meter assignment.`,'/admin/applications');}catch(err){console.error('Application notification failed:',err.message);}
   try{await notifications.notifyUser(result.owner_user_id,'system','New subscriber application',`${result.full_name} applied to your generator and is awaiting meter assignment.`,'/owner/applications');}catch(err){console.error('Owner application notification failed:',err.message);}
   return repo.getByUserId(userId);
 }
-async function detail(id,ownerUserId=null){
+async function detail(id,ownerUserId){
   const application=await repo.getById(id,ownerUserId);
   if(!application)throw new AppError('Application not found',404,'APPLICATION_NOT_FOUND');
   return {application,plans:await repo.plansForApplication(id)};
 }
 async function assign(id,data,req){
-  if(!['admin','owner'].includes(req?.user?.role))throw new AppError('Only the responsible generator owner or an administrator can assign a meter',403,'FORBIDDEN');
+  if(req?.user?.role!=='owner')throw new AppError('Only the responsible generator owner can assign a meter',403,'FORBIDDEN');
   const input=assignmentInput(data);
-  const result=await repo.assignMeter(id,input,req.user.id,normalizedMeter(input.meter_number),req.user.role==='owner'?req.user.id:null);
+  const result=await repo.assignMeter(id,input,req.user.id,normalizedMeter(input.meter_number));
   await audit.logFromRequest(req,'SUBSCRIBER_METER_ASSIGNED','registration_application',id,{meter_number:result.meter_number,subscriber_id:result.subscriber_id});
   try{await notifications.notifyUser(result.user_id,'system','Meter assigned',`Your meter number is ${result.meter_number}. View your subscription in your dashboard.`,'/subscriber');}catch(err){console.error('Meter assignment notification failed:',err.message);}
   return result;

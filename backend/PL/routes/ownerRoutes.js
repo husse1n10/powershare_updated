@@ -4,7 +4,7 @@ const {body,param,query}=require('express-validator');
 const c=require('../controllers/ownerController');
 const h=require('../../utils/asyncHandler');
 const {authenticate,requireOwner}=require('../../middleware/auth');
-const {validate}=require('../../middleware/validate');
+const {validate,phoneField}=require('../../middleware/validate');
 const {upload,discardUploadOnFailure}=require('../../middleware/upload');
 
 const {PASSWORD_PATTERN}=require('../../BLL/domain/accountRules');
@@ -41,6 +41,7 @@ r.put('/registration-applications/:id/assign-meter',[
 r.get('/dashboard',h(c.dashboard));
 r.get('/settings',h(c.settings));
 r.put('/settings',[
+  phoneField('phone2'),
   body('vat_rate').optional().isFloat({min:0,max:100}),
   body('usd_lbp_rate').optional().isFloat({gt:0}),
   body('capital_lbp').optional().isFloat({min:0}),
@@ -67,9 +68,9 @@ r.put('/plan-pricing-rules',[body('plan_id').isInt({min:1}),body('month').isInt(
 r.delete('/plan-pricing-rules/:plan_id',[id('plan_id'),query('month').isInt({min:1,max:12}),query('year').isInt({min:2020,max:2200})],validate,h(c.deletePricing));
 
 r.get('/subscribers',h(c.subscribers));
-r.post('/subscribers/create',[body('full_name').trim().isLength({min:2,max:150}),body('location_address').trim().isLength({min:1,max:400}),body('plan_id').isInt({min:1}),body('main_meter_id').optional({nullable:true}).isInt({min:1}),body('meter_number').optional({checkFalsy:true}).trim().isLength({max:100}),body('initial_kwh_consumed').optional().isFloat({min:0}),body('fixed_amount_enabled').optional().isBoolean().toBoolean(),body('fixed_amount_usd').optional().isFloat({min:0}),body('start_date').optional({checkFalsy:true}).isISO8601({strict:true}),body('phone').optional({checkFalsy:true}).trim().isLength({max:30})],validate,h(c.createSubscriber));
-r.put('/subscribers/:id',[id(),body('full_name').optional().trim().isLength({min:2,max:150}),body('location_address').optional().trim().isLength({min:1,max:400}),body('plan_id').optional().isInt({min:1}),body('main_meter_id').optional({nullable:true}).isInt({min:1}),body('meter_number').optional({checkFalsy:true}).trim().isLength({max:100}),body('initial_kwh_consumed').optional().isFloat({min:0}),body('fixed_amount_enabled').optional().isBoolean().toBoolean(),body('fixed_amount_usd').optional().isFloat({min:0}),body('account_status').optional().isIn(['active','inactive']),body('phone').optional({checkFalsy:true}).trim().isLength({max:30})],validate,h(c.updateSubscriber));
-r.post('/subscribers/:id/account',[id(),body('username').isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),body('phone').optional({checkFalsy:true}).trim().isLength({min:6,max:30})],validate,h(c.createSubscriberAccount));
+r.post('/subscribers/create',[body('full_name').trim().isLength({min:2,max:150}),body('location_address').trim().isLength({min:1,max:400}),body('plan_id').isInt({min:1}),body('main_meter_id').optional({nullable:true}).isInt({min:1}),body('meter_number').optional({checkFalsy:true}).trim().isLength({max:100}),body('initial_kwh_consumed').optional().isFloat({min:0}),body('fixed_amount_enabled').optional().isBoolean().toBoolean(),body('fixed_amount_usd').optional().isFloat({min:0}),body('start_date').optional({checkFalsy:true}).isISO8601({strict:true}),phoneField()],validate,h(c.createSubscriber));
+r.put('/subscribers/:id',[id(),body('full_name').optional().trim().isLength({min:2,max:150}),body('location_address').optional().trim().isLength({min:1,max:400}),body('plan_id').optional().isInt({min:1}),body('main_meter_id').optional({nullable:true}).isInt({min:1}),body('meter_number').optional({checkFalsy:true}).trim().isLength({max:100}),body('initial_kwh_consumed').optional().isFloat({min:0}),body('fixed_amount_enabled').optional().isBoolean().toBoolean(),body('fixed_amount_usd').optional().isFloat({min:0}),body('account_status').optional().isIn(['active','inactive']),phoneField()],validate,h(c.updateSubscriber));
+r.post('/subscribers/:id/account',[id(),body('username').isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),phoneField()],validate,h(c.createSubscriberAccount));
 r.delete('/subscriptions/:id',[id()],validate,h(c.endSubscription));
 r.delete('/subscriptions/:id/permanent',[id()],validate,h(c.deleteSubscriber));
 r.post('/subscriptions/:id/resubscribe',[id(),body('plan_id').optional({nullable:true}).isInt({min:1})],validate,h(c.resubscribe));
@@ -88,8 +89,8 @@ r.delete('/bills/:id',[id()],validate,h(c.deleteBill));
 r.get('/payments',h(c.payments));
 
 r.get('/collector',h(c.collectors));
-r.post('/collector/create',[body('full_name').trim().isLength({min:2,max:150}),body('username').isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),body('phone').optional({checkFalsy:true}).trim().isLength({min:6,max:30})],validate,h(c.createCollector));
-r.put('/collector/:id',[id(),body('full_name').optional().trim().isLength({min:2,max:150}),body('username').optional().isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').optional({checkFalsy:true}).isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),body('phone').optional({checkFalsy:true}).trim().isLength({min:6,max:30}),body('is_active').optional().isBoolean().toBoolean()],validate,h(c.updateCollector));
+r.post('/collector/create',[body('full_name').trim().isLength({min:2,max:150}),body('username').isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),phoneField()],validate,h(c.createCollector));
+r.put('/collector/:id',[id(),body('full_name').optional().trim().isLength({min:2,max:150}),body('username').optional().isString().bail().trim().isLength({min:3,max:80}).matches(/^[A-Za-z0-9_.-]+$/),body('password').optional({checkFalsy:true}).isString().bail().isLength({min:8,max:128}).matches(PASSWORD_PATTERN),body('email').optional({checkFalsy:true}).isEmail().isLength({max:150}),phoneField(),body('is_active').optional().isBoolean().toBoolean()],validate,h(c.updateCollector));
 r.delete('/collector/:id',[id()],validate,h(c.deleteCollector));
 r.put('/collector/:id/assignments',[id(),body('generator_ids').optional().isArray({max:500}),body('generator_ids.*').optional().isInt({min:1}),body('subscriber_ids').optional().isArray({max:5000}),body('subscriber_ids.*').optional().isInt({min:1})],validate,h(c.assignments));
 r.get('/collector/settlements',h(c.settlements));

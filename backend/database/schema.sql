@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   INDEX idx_subscriptions_active (is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- New subscribers can log in before an administrator assigns their meter.
+-- New subscribers can log in before their generator owner assigns a meter.
 CREATE TABLE IF NOT EXISTS registration_applications (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,

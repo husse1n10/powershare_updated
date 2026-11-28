@@ -5,7 +5,7 @@ Updated requirement: 14 November 2026.
 1. Create an account with personal details, optional email, language and a strong password. No generator, installation address or meter is needed at this point.
 2. Sign in immediately. The subscriber dashboard offers provider/service-area selection and an installation-address field.
 3. Submit the request. The application now shows **Awaiting meter assignment**.
-4. The responsible owner or an administrator opens **Subscriber applications**, chooses an eligible plan, supplies a unique subscriber meter and initial reading, and saves.
+4. The responsible generator owner opens **Subscriber applications**, chooses an eligible plan, supplies a unique subscriber meter and initial reading, and saves.
 5. The subscriber refreshes the dashboard to access the assigned subscription. Other owners cannot view or assign this request.
 
 Password requirements apply to all new accounts and password changes: at least eight characters, uppercase/lowercase letters, a number and a symbol, with no spaces. Existing credentials are preserved. Registration does not depend on any provider being available.

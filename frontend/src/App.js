@@ -28,7 +28,6 @@ const AdminDashboard  = lazy(() => import('./components/Admin/AdminPages').then(
 const AdminUsers      = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminUsers })));
 const AdminGenerators = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminGenerators })));
 const AdminSettings   = lazy(() => import('./components/Admin/AdminPages').then((m) => ({ default: m.AdminSettings })));
-const AdminApplications = lazy(() => import('./components/Admin/AdminApplications'));
 const AdminAudit      = lazy(() => import('./components/Admin/AdminAudit'));
 const ReportsPage     = lazy(() => import('./components/Shared/ReportsPage'));
 const NotificationsPage = lazy(() => import('./components/Shared/NotificationsPage'));
@@ -36,6 +35,7 @@ const SupportPage     = lazy(() => import('./components/Shared/SupportPage'));
 const SecurityPage    = lazy(() => import('./components/Shared/SecurityPage'));
 
 const OwnerDashboard   = lazy(() => import('./components/Owner/OwnerDashboard'));
+const OwnerApplications = lazy(() => import('./components/Owner/OwnerApplications'));
 const OwnerGenerators  = lazy(() => import('./components/Owner/OwnerGenerators'));
 const OwnerMainMeters  = lazy(() => import('./components/Owner/OwnerMainMeters'));
 const OwnerPlans       = lazy(() => import('./components/Owner/OwnerPlansOutages').then((m) => ({ default: m.OwnerPlans })));
@@ -102,14 +102,13 @@ export default function App() {
                 element={<UnauthorizedPage />}
               />
               <Route path="/admin"             element={<ProtectedPage roles={['admin']}><AdminDashboard /></ProtectedPage>} />
-              <Route path="/admin/applications" element={<ProtectedPage roles={['admin']}><AdminApplications /></ProtectedPage>} />
               <Route path="/admin/users"       element={<ProtectedPage roles={['admin']}><AdminUsers /></ProtectedPage>} />
               <Route path="/admin/generators"  element={<ProtectedPage roles={['admin']}><AdminGenerators /></ProtectedPage>} />
               <Route path="/admin/settings"    element={<ProtectedPage roles={['admin']}><AdminSettings /></ProtectedPage>} />
               <Route path="/admin/reports"     element={<ProtectedPage roles={['admin']}><ReportsPage /></ProtectedPage>} />
               <Route path="/admin/audit"       element={<ProtectedPage roles={['admin']}><AdminAudit /></ProtectedPage>} />
 
-              <Route path="/owner/applications" element={<ProtectedPage roles={['owner']}><AdminApplications apiBase="/owner/registration-applications" /></ProtectedPage>} />
+              <Route path="/owner/applications" element={<ProtectedPage roles={['owner']}><OwnerApplications /></ProtectedPage>} />
               <Route path="/owner"                  element={<ProtectedPage roles={['owner']}><OwnerDashboard /></ProtectedPage>} />
               <Route path="/owner/generators"       element={<ProtectedPage roles={['owner']}><OwnerGenerators /></ProtectedPage>} />
               <Route path="/owner/main-meters"      element={<ProtectedPage roles={['owner']}><OwnerMainMeters /></ProtectedPage>} />
@@ -138,7 +137,7 @@ export default function App() {
               <Route path="/subscriber/settings" element={<ProtectedPage roles={['subscriber']}><SubscriberSettings /></ProtectedPage>} />
 
               <Route path="/notifications" element={<ProtectedPage roles={['admin','owner','collector','subscriber']}><NotificationsPage /></ProtectedPage>} />
-              <Route path="/support" element={<ProtectedPage roles={['admin','owner','collector','subscriber']}><SupportPage /></ProtectedPage>} />
+              <Route path="/support" element={<ProtectedPage roles={['owner','collector','subscriber']}><SupportPage /></ProtectedPage>} />
               <Route path="/security" element={<ProtectedPage roles={['admin','owner','collector','subscriber']}><SecurityPage /></ProtectedPage>} />
               <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>

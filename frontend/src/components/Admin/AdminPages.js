@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { MONTHS_EN, MONTHS_AR } from '../../i18n';
 import { getCurrentMonthYearUtcPlus2, formatDateTimeUtcPlus2 } from '../../utils/timezone';
 import AppSelect from '../Shared/AppSelect';
+import PhoneField from '../Shared/PhoneField';
 import { FiUsers, FiZap, FiDollarSign, FiAlertCircle, FiBarChart2, FiFileText, FiSearch, FiPlus, FiCheck, FiEdit2, FiToggleLeft, FiToggleRight, FiSettings, FiSave, FiShield, FiUser } from 'react-icons/fi';
 
 // ── ADMIN DASHBOARD ────────────────────────────────────────────────────────────
@@ -362,11 +363,11 @@ export function AdminDashboard() {
 
 // ── ADMIN USERS ────────────────────────────────────────────────────────────────
 const PAGE_SIZE = 20;
+const EMPTY_USER_FORM = { full_name: '', username: '', phone: '', password: '', role: 'owner', business_name: '' };
 export function AdminUsers() {
   const {
     t
   } = useLang();
-  const confirm = useConfirmDialog();
   const [users, setUsers] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -388,14 +389,7 @@ export function AdminUsers() {
     business_name: '',
     role: ''
   });
-  const [form, setForm] = useState({
-    full_name: '',
-    username: '',
-    phone: '',
-    password: '',
-    role: 'owner',
-    business_name: ''
-  });
+  const [form, setForm] = useState(EMPTY_USER_FORM);
   const [msg, setMsg] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
@@ -498,35 +492,12 @@ export function AdminUsers() {
       });
       return;
     }
-    await api.put(`/admin/users/${u.id}`, {
-      full_name: u.full_name,
-      username: u.username,
-      phone: u.phone,
-      is_active: u.is_active ? 0 : 1,
-      ...(u.role === 'owner' ? {
-        business_name: u.business_name || ''
-      } : {})
-    });
-    load();
-  };
-  const handleDelete = async id => {
-    const user = users.find(u => u.id === id);
-    if (user?.role === 'admin') {
-      setMsg({
-        type: 'warning',
-        text: 'Admin users cannot be deactivated here.'
-      });
-      return;
+    try {
+      await api.put(`/admin/users/${u.id}`, { is_active: u.is_active ? 0 : 1 });
+      load();
+    } catch (err) {
+      setMsg({ type: 'danger', text: err.response?.data?.error || 'Failed' });
     }
-    const approved = await confirm({
-      title: 'Deactivate User',
-      message: 'Deactivate this user account?',
-      confirmText: 'Deactivate',
-      intent: 'danger'
-    });
-    if (!approved) return;
-    await api.delete(`/admin/users/${id}`);
-    load();
   };
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return <div>
@@ -536,7 +507,7 @@ export function AdminUsers() {
           color: 'var(--text-muted)',
           fontWeight: 400
         }}>({total})</span></h4>
-        <button className="btn btn-primary" onClick={() => setShowModal(true)}><FiPlus /><UiText> Create User</UiText></button>
+        <button className="btn btn-primary" onClick={() => { setForm(EMPTY_USER_FORM); setShowModal(true); }}><FiPlus /><UiText> Create User</UiText></button>
       </div>
 
       {msg && <div className={`alert alert-${msg.type} alert-dismissible mb-3`}><UiText>{msg.text}</UiText><button className="btn-close" onClick={() => setMsg(null)}>✕</button></div>}
@@ -627,8 +598,7 @@ export function AdminUsers() {
             }}>
                     {u.role !== 'admin' ? <>
                         <button className="btn btn-sm btn-outline-primary" title={t.edit} onClick={() => openEdit(u)}><FiEdit2 /></button>
-                        <button className={`btn btn-sm ${u.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`} onClick={() => handleToggle(u)}>{u.is_active ? <FiToggleLeft /> : <FiToggleRight />}</button>
-                        <button className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(u.id)}><UiText>x</UiText></button>
+                        <button className={`btn btn-sm ${u.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`} aria-label={u.is_active ? t.deactivateUser : t.activateUser} onClick={() => handleToggle(u)}>{u.is_active ? <FiToggleLeft /> : <FiToggleRight />}</button>
                       </> : <span style={{
                 color: 'var(--text-muted)',
                 fontSize: '0.78rem',
@@ -679,8 +649,7 @@ export function AdminUsers() {
                     gap: 4
                   }}>
                             <button className="btn btn-sm btn-outline-primary" title={t.edit} onClick={() => openEdit(u)}><FiEdit2 /></button>
-                            <button className={`btn btn-sm ${u.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`} title={u.is_active ? 'Disable' : 'Enable'} onClick={() => handleToggle(u)}>{u.is_active ? <FiToggleLeft /> : <FiToggleRight />}</button>
-                            <button className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(u.id)}><UiText>x</UiText></button>
+                            <button className={`btn btn-sm ${u.is_active ? 'btn-outline-warning' : 'btn-outline-success'}`} title={u.is_active ? t.deactivateUser : t.activateUser} aria-label={u.is_active ? t.deactivateUser : t.activateUser} onClick={() => handleToggle(u)}>{u.is_active ? <FiToggleLeft /> : <FiToggleRight />}</button>
                           </div> : <span style={{
                     color: 'var(--text-muted)',
                     fontSize: '0.78rem'
@@ -732,10 +701,10 @@ export function AdminUsers() {
                 ...f,
                 username: e.target.value
               }))} required /></div>
-              <div className="col-12 col-sm-6"><label className="form-label">{t.phone}</label><input className="form-control" value={form.phone} onChange={e => setForm(f => ({
+              <div className="col-12 col-sm-6"><PhoneField value={form.phone} onChange={e => setForm(f => ({
                 ...f,
                 phone: e.target.value
-              }))} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" /></div>
+              }))} /></div>
               <div className="col-12 col-sm-6"><label className="form-label"><UiText>Role</UiText></label>
                 <AppSelect className="form-select" value={form.role} onChange={e => setForm(f => ({
                 ...f,
@@ -786,11 +755,10 @@ export function AdminUsers() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-12 col-sm-6">
-                <label className="form-label">{t.phone}</label>
-                <input className="form-control" value={editForm.phone} onChange={e => setEditForm(f => ({
+                <PhoneField value={editForm.phone} onChange={e => setEditForm(f => ({
                 ...f,
                 phone: e.target.value
-              }))} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" />
+              }))} />
               </div>
               <div className="col-12 col-sm-6">
                 <label className="form-label">{t.password} <span style={{
@@ -1102,11 +1070,10 @@ export function AdminSettings() {
               }))} required minLength={3} pattern="[A-Za-z0-9_.-]+" />
               </div>
               <div className="col-md-4">
-                <label className="form-label">{t.phone}</label>
-                <input className="form-control" value={personal.phone} onChange={e => setPersonal(p => ({
+                <PhoneField value={personal.phone} onChange={e => setPersonal(p => ({
                 ...p,
                 phone: e.target.value
-              }))} placeholder="+961XXXXXXXX" pattern="[+]961[0-9]{6,10}" title="Must start with +961" />
+              }))} />
               </div>
               <div className="col-md-4">
                 <label className="form-label">{t.password}</label>

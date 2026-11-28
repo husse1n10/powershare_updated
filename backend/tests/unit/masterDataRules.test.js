@@ -37,5 +37,7 @@ test('QA-VALID-011 owner settings reject VAT over 100 percent',()=>{
   assert.equal(validateOwnerSettings({vat_rate:101}).valid,false);
 });
 test('QA-VALID-012 partial subscriber update validates only supplied fields',()=>{
-  assert.equal(validateSubscriber({phone:'03123456'},true).valid,true);
+  assert.equal(validateSubscriber({phone:'+9613123456'},true).valid,true);
+  assert.equal(validateSubscriber({phone:'+96171123456'},true).valid,true);
+  assert.equal(validateSubscriber({phone:'+9617112345678'},true).valid,false);
 });

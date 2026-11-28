@@ -16,14 +16,13 @@ async function listDestinations(){
     ORDER BY g.location_name,g.name,g.id`);
 }
 async function getByUserId(userId){return queryOne(applicationSelect+' WHERE a.user_id=?',[userId]);}
-async function getById(id,ownerUserId=null){
-  return queryOne(applicationSelect+' WHERE a.id=?'+(ownerUserId===null?'':' AND go.user_id=?'),ownerUserId===null?[id]:[id,ownerUserId]);
+async function getById(id,ownerUserId){
+  return queryOne(applicationSelect+' WHERE a.id=? AND go.user_id=?',[id,ownerUserId]);
 }
-async function listApplications(status='pending',ownerUserId=null){
-  const conditions=["a.status<>'unselected'"],params=[];
+async function listApplications(status,ownerUserId){
+  const conditions=["a.status<>'unselected'",'go.user_id=?'],params=[ownerUserId];
   if(status!=='all'){conditions.push('a.status=?');params.push(status);}
-  if(ownerUserId!==null){conditions.push('go.user_id=?');params.push(ownerUserId);}
-  return query(applicationSelect+(conditions.length?' WHERE '+conditions.join(' AND '):'')+' ORDER BY a.created_at,a.id LIMIT 200',params);
+  return query(applicationSelect+' WHERE '+conditions.join(' AND ')+' ORDER BY a.created_at,a.id LIMIT 200',params);
 }
 async function plansForApplication(id){
   return query(`SELECT p.id,p.name,p.ampere FROM registration_applications a
@@ -63,12 +62,12 @@ async function chooseDestination(userId,data){
     return {id:application.id,user_id:userId,full_name:application.full_name,owner_user_id:destination.owner_user_id,status:'pending'};
   });
 }
-async function assignMeter(id,data,actorId,normalizedMeter,ownerUserId=null){
+async function assignMeter(id,data,ownerUserId,normalizedMeter){
   return transaction(async conn=>{
     const [apps]=await conn.execute(`SELECT a.*,u.full_name,u.phone,u.is_active,u.role
       FROM registration_applications a JOIN users u ON u.id=a.user_id
       JOIN generators g ON g.id=a.generator_id JOIN generator_owners go ON go.id=g.owner_id
-      WHERE a.id=?${ownerUserId===null?'':' AND go.user_id=?'} FOR UPDATE`,ownerUserId===null?[id]:[id,ownerUserId]);
+      WHERE a.id=? AND go.user_id=? FOR UPDATE`,[id,ownerUserId]);
     const a=apps[0];
     if(!a)throw new AppError('Application not found',404,'APPLICATION_NOT_FOUND');
     if(a.status!=='pending')throw new AppError('This application already has a meter assignment',409,'APPLICATION_ALREADY_ASSIGNED');
@@ -86,7 +85,7 @@ async function assignMeter(id,data,actorId,normalizedMeter,ownerUserId=null){
     const [subscription]=await conn.execute(`INSERT INTO subscriptions(subscriber_id,plan_id,owner_id,initial_kwh_consumed,start_date,is_active)
       VALUES (?,?,?,?,?,1)`,[profile.insertId,data.plan_id,destination.owner_id,data.initial_kwh_consumed,data.start_date]);
     const [updated]=await conn.execute(`UPDATE registration_applications SET status='assigned',subscriber_id=?,assigned_by=?,assigned_at=CURRENT_TIMESTAMP
-      WHERE id=? AND status='pending'`,[profile.insertId,actorId,id]);
+      WHERE id=? AND status='pending'`,[profile.insertId,ownerUserId,id]);
     if(updated.affectedRows!==1)throw new AppError('Application changed while assigning the meter. Refresh and try again.',409,'APPLICATION_CHANGED');
     return {id,user_id:a.user_id,status:'assigned',meter_number:data.meter_number,subscriber_id:profile.insertId,subscription_id:subscription.insertId};
   });

@@ -14,7 +14,7 @@ async function apply(patch={}){
   h.expectStatus(await ctx.call('POST','/api/subscriber/registration-application',{token,body:{generator_id,location_address}}),201,'choose provider after login');
   return {body,user,token,id:user.application.id};
 }
-const assign=(a,body={},token=ctx.adminToken)=>ctx.call('PUT',`/api/admin/registration-applications/${a.id}/assign-meter`,{token,body:{plan_id:A.plan.id,meter_number:'M'+h.uid(),...body}});
+const assign=(a,body={},token=A.token)=>ctx.call('PUT',`/api/owner/registration-applications/${a.id}/assign-meter`,{token,body:{plan_id:A.plan.id,meter_number:'M'+h.uid(),...body}});
 
 test('QA-LIVE-REG-009 account registration does not require any available destination',async()=>{
   const {generator_id,location_address,...body}=requestBody({role:'admin'});
@@ -78,11 +78,15 @@ test('QA-LIVE-REG-003 invalid applications and duplicate credentials create no o
   assert.equal((await ctx.call('POST','/api/auth/register',{body:requestBody({username:a.body.username})})).status,409);
   assert.equal((await ctx.call('POST','/api/auth/register',{body:requestBody({email:a.body.email})})).status,409);
 });
-test('QA-LIVE-REG-004 admin assignment is role-protected and restricted to the requested generator',async()=>{
+test('QA-LIVE-REG-004 meter assignment is owner-only and restricted to the requested generator',async()=>{
   const a=await apply();
-  assert.equal((await assign(a,{},A.token)).status,403);
+  assert.equal((await assign(a,{},ctx.adminToken)).status,403);
   assert.equal((await assign(a,{},a.token)).status,403);
   assert.equal((await assign(a,{},null)).status,401);
+  const removedPath='/api/admin/registration-applications';
+  assert.equal((await ctx.call('GET',removedPath,{token:ctx.adminToken})).status,404);
+  assert.equal((await ctx.call('GET',`${removedPath}/${a.id}`,{token:ctx.adminToken})).status,404);
+  assert.equal((await ctx.call('PUT',`${removedPath}/${a.id}/assign-meter`,{token:ctx.adminToken,body:{plan_id:A.plan.id,meter_number:'DENIED'}})).status,404);
   const wrong=await assign(a,{plan_id:B.plan.id});assert.equal(wrong.status,422);assert.equal(wrong.data.code,'APPLICATION_PLAN_MISMATCH');
   const [pending]=await h.db.query('SELECT status,subscriber_id FROM registration_applications WHERE id=?',[a.id]);assert.equal(pending.status,'pending');assert.equal(pending.subscriber_id,null);
   const meter='OK'+h.uid();const result=h.expectStatus(await assign(a,{meter_number:meter,initial_kwh_consumed:120}),200);
@@ -96,7 +100,7 @@ test('QA-LIVE-REG-005 normalized duplicate meters and repeat assignments are rej
   const existing=await h.createSubscriber(ctx,A,{meter:'DUP-'+h.uid()});const a=await apply();
   const r=await assign(a,{meter_number:existing.meter_number.replace(/-/g,'')});assert.equal(r.status,409);assert.equal(r.data.code,'METER_NUMBER_IN_USE');
   const [n]=await h.db.query('SELECT COUNT(*) n FROM subscriber_profiles WHERE user_id=?',[a.user.id]);assert.equal(h.num(n.n),0);
-  const responses=await Promise.all([assign(a),ctx.call('PUT',`/api/owner/registration-applications/${a.id}/assign-meter`,{token:A.token,body:{plan_id:A.plan.id,meter_number:'M'+h.uid()}})]);assert.deepEqual(responses.map(x=>x.status).sort(),[200,409]);
+  const responses=await Promise.all([assign(a),assign(a)]);assert.deepEqual(responses.map(x=>x.status).sort(),[200,409]);
   const [counts]=await h.db.query('SELECT COUNT(*) n FROM subscriber_profiles WHERE user_id=?',[a.user.id]);assert.equal(h.num(counts.n),1);
 });
 test('QA-LIVE-REG-006 concurrent duplicate registration yields one complete account/application pair',async()=>{

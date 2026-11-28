@@ -75,8 +75,19 @@ async function main(){
 
     const ticket=await request(base,'POST','/api/support/tickets',{token:tokens.subscriber,body:{subject:'Live QA test ticket',category:'technical',description:'Created by the automated live end-to-end QA workflow.',priority:'low'}});assert.ok(ticket.id);check('E2E-SUPPORT-001 support ticket create');
     const ownerTickets=await request(base,'GET','/api/support/tickets',{token:tokens.owner});assert.ok(ownerTickets.some(x=>Number(x.id)===Number(ticket.id)));check('E2E-SUPPORT-002 owner receives tenant ticket');
+    await assert.rejects(request(base,'GET',`/api/support/tickets/${ticket.id}`,{token:tokens.admin}),{status:403});
+    check('E2E-SUPPORT-003 admin cannot access support tickets');
 
     const report=await request(base,'GET',`/api/owner/reports/summary?month=${month}&year=${year}`,{token:tokens.owner});assert.equal(Number(report.period.month),month);assert.equal(Number(report.period.year),year);check('E2E-REPORT-001 owner period report');
+    const adminReport=await request(base,'GET',`/api/admin/reports/summary?month=${month}&year=${year}`,{token:tokens.admin});
+    assert.deepEqual(adminReport.period,{month,year});
+    assert.ok(adminReport.platform_fee_collections.length,'Seeded owner has a collection record');
+    for(const row of adminReport.platform_fee_collections){
+      assert.equal(Number(row.expected_amount_usd),Math.round(row.subscriber_count*row.fee_per_subscriber_usd*10000)/10000);
+    }
+    assert.doesNotMatch(JSON.stringify(adminReport),/current_charges|collected_lbp|collected_usd|outstanding|support_tickets|support_status/);
+    assert.ok(adminReport.payment_methods.every(row=>Number.isInteger(Number(row.payments_count))));
+    check('E2E-REPORT-002 admin report shows per-subscriber platform fees');
 
     console.log(`Live E2E completed: ${checks.length}/${checks.length} checks passed.`);
   }finally{
