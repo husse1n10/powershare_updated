@@ -303,7 +303,7 @@ body {
   .lang-btn { padding: 0 7px; font-size: 0.68rem; }
 }
 @media (max-width: 768px) {
-  .topbar-title { white-space: normal; overflow-wrap: anywhere; }
+  .topbar-title { display: none; }
 }
 
 .topbar-user-avatar {
@@ -626,6 +626,44 @@ body {
 }
 .form-check-input:checked { background-color: var(--accent-bright); border-color: var(--accent-bright); }
 .form-check-input:focus { border-color: var(--accent-bright); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+.application-plan-group + .application-plan-group { margin-block-start: 16px; }
+.application-plan-heading {
+  margin: 0 0 8px;
+  color: var(--text-sub);
+  font-size: 0.82rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.application-plan-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px;
+}
+.application-plan-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+  cursor: pointer;
+}
+.application-plan-option > input {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent-text);
+}
+.application-plan-option > span { min-width: 0; overflow-wrap: anywhere; }
+.application-plan-option small { display: block; color: var(--text-sub); }
+.application-plan-option.selected { border-color: var(--accent-text); background: var(--accent-light); }
+.application-plan-option:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+fieldset:disabled .application-plan-option { cursor: default; }
+
 .progress { --bs-progress-bg: var(--surface3); --bs-progress-bar-bg: var(--accent-bright); }
 .dropdown-menu {
   --bs-dropdown-bg: var(--surface);

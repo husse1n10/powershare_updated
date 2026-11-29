@@ -45,18 +45,29 @@ export default function PendingApplication({ application, onRefresh }) {
       {!loadError && <p>{t.noAvailableApplicationPlans}</p>}
       <button type="button" className="btn btn-outline-primary" onClick={load}>{t.refreshStatus}</button>
     </div> : <form className="table-card p-3" onSubmit={apply}>
-      <div className="mb-3">
-        <label htmlFor="application-plan" className="form-label">{t.availableApplicationPlans}</label>
-        <select id="application-plan" className="form-select" required disabled={busy} value={form.plan_id}
-          aria-describedby={destination ? 'application-destination' : undefined}
-          onChange={e=>setForm({...form,plan_id:e.target.value})}>
-          <option value="">{t.choosePlan}</option>
-          {destinations.map(g=><optgroup key={g.id} label={destinationLabel(g)}>
-            {g.plans.map(p=><option key={p.id} value={p.id}>{p.name} ({Number(p.ampere)} A)</option>)}
-          </optgroup>)}
-        </select>
-        {destination && <div id="application-destination" className="form-text">{destinationLabel(destination)}</div>}
-      </div>
+      <fieldset className="mb-3" disabled={busy}>
+        <legend className="form-label">{t.availableApplicationPlans}</legend>
+        {destinations.map(generator => {
+          const headingId = `application-generator-${generator.id}`;
+          return <div className="application-plan-group" key={generator.id}>
+            <h5 className="application-plan-heading" id={headingId}>{destinationLabel(generator)}</h5>
+            <div className="application-plan-options">
+              {generator.plans.map(plan => {
+                const planId = String(plan.id);
+                const selected = form.plan_id === planId;
+                return <label className={`application-plan-option${selected ? ' selected' : ''}`} key={plan.id}>
+                  <input type="radio" name="plan_id" value={planId} checked={selected} required
+                    aria-describedby={headingId} onChange={() => setForm(f => ({ ...f, plan_id: planId }))} />
+                  <span>
+                    <strong>{plan.name}</strong>
+                    <small><bdi>{Number(plan.ampere)} A</bdi></small>
+                  </span>
+                </label>;
+              })}
+            </div>
+          </div>;
+        })}
+      </fieldset>
       <div className="mb-3"><label htmlFor="application-address" className="form-label">{t.installationAddress}</label><input id="application-address" className="form-control" required disabled={busy} minLength={2} maxLength={400} autoComplete="street-address" value={form.location_address} onChange={e=>setForm({...form,location_address:e.target.value})}/></div>
       <button className="btn btn-primary" disabled={busy || !destination}>{busy?t.saving:t.submitApplication}</button>
     </form>}

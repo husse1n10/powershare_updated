@@ -92,7 +92,7 @@ export default function Layout({ children }) {
     { to: '/admin',            label: t.dashboard,   pageTitle: t.adminDashboard, icon: <FiHome /> },
     { to: '/admin/users',      label: t.users,       icon: <FiUsers /> },
     { to: '/admin/generators', label: t.generators,  icon: <FiZap /> },
-    { to: '/admin/platform-fees', label: t.platformFees, pageTitle: t.monthlyPlatformFee, mobilePageTitle: t.platformFees, icon: <FiDollarSign /> },
+    { to: '/admin/platform-fees', label: t.platformFees, pageTitle: t.monthlyPlatformFee, icon: <FiDollarSign /> },
     { to: '/admin/reports',    label: t.reports, pageTitle: 'Reports & Analytics', icon: <FiBarChart2 /> },
     { to: '/admin/audit',      label: t.auditLog || 'Audit Log',    icon: <FiActivity /> },
     { to: '/security',         label: t.security || 'Security',     icon: <FiLock /> },
@@ -144,7 +144,7 @@ export default function Layout({ children }) {
             : subscriberNav;
   const platformName = String(user?.platform_name || '').trim() || t.appName;
   const page = nav.find(item => matchPath(item.to, location.pathname));
-  const pageTitle = (isMobileViewport && page?.mobilePageTitle) || page?.pageTitle || page?.label || platformName;
+  const pageTitle = page?.pageTitle || page?.label || platformName;
 
   const rootPaths = ['/admin', '/owner', '/collector', '/subscriber'];
 

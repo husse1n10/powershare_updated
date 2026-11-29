@@ -117,18 +117,26 @@ test('FR-002 no available plans is an onboarding state after account creation', 
   expect(document.body.textContent).toContain('No subscription plans are available');
 });
 
-test('FR-002 a signed-in subscriber sees plans by generator and applies for the selected plan', async () => {
+test('FR-002 a subscriber can tap a plan box and request the selected plan', async () => {
   api.get.mockResolvedValue({ data: [
     { id: 7, name: 'QA Generator', location_name: 'QA area', provider_name: 'QA Provider', plans: [{ id: 19, name: 'Family', ampere: '10.00' }, { id: 20, name: 'Basic', ampere: '5.00' }] },
     { id: 8, name: 'Other Generator', location_name: 'Other area', plans: [{ id: 21, name: 'Basic', ampere: '5.00' }] },
   ] });
   const refreshed = jest.fn(); await render(<PendingApplication application={{ status: 'unselected' }} onRefresh={refreshed} />);
-  const select = document.querySelector('#application-plan');
-  expect([...select.querySelectorAll('optgroup')].map(group => group.label)).toEqual(['QA area — QA Generator — QA Provider', 'Other area — Other Generator']);
-  expect([...select.options].map(option => option.value)).toEqual(['', '19', '20', '21']);
-  expect(document.querySelector('form button').disabled).toBe(true);
-  await change(select, '21'); await change(document.querySelector('#application-address'), 'QA installation address');
-  await submit(document.querySelector('form'));
+  const form = document.querySelector('form');
+  const radios = [...form.querySelectorAll('input[type="radio"][name="plan_id"]')];
+  expect(form.querySelector('select')).toBeNull();
+  expect([...form.querySelectorAll('.application-plan-heading')].map(heading => heading.textContent)).toEqual(['QA area — QA Generator — QA Provider', 'Other area — Other Generator']);
+  expect(radios.map(radio => radio.value)).toEqual(['19', '20', '21']);
+  expect(radios[2].getAttribute('aria-describedby')).toBe('application-generator-8');
+  expect(form.querySelector('button').disabled).toBe(true);
+  await act(async () => radios[1].closest('label').click());
+  expect(radios[1].checked).toBe(true);
+  await act(async () => radios[2].closest('label').click());
+  expect(radios.filter(radio => radio.checked)).toEqual([radios[2]]);
+  expect(radios[2].closest('label').classList.contains('selected')).toBe(true);
+  await change(document.querySelector('#application-address'), 'QA installation address');
+  await submit(form);
   expect(api.post).toHaveBeenCalledWith('/subscriber/registration-application', { generator_id: 8, plan_id: 21, location_address: 'QA installation address' });
   expect(refreshed).toHaveBeenCalledTimes(1);
 });
